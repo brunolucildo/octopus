@@ -7,6 +7,7 @@ type ApiErrorInit = {
   message: string;
   status?: number;
   details?: string[];
+  retryAfterSeconds?: number;
 };
 
 /** Erro padronizado do client: mensagens já prontas para exibir em pt-BR. */
@@ -15,13 +16,16 @@ export class ApiError extends Error {
   readonly status: number | undefined;
   /** Mensagens individuais devolvidas pela API em erros de validação (400). */
   readonly details: string[];
+  /** Espera pedida pela API em `429` (cabeçalho `Retry-After`). */
+  readonly retryAfterSeconds: number | undefined;
 
-  constructor({ kind, message, status, details = [] }: ApiErrorInit) {
+  constructor({ kind, message, status, details = [], retryAfterSeconds }: ApiErrorInit) {
     super(message);
     this.name = "ApiError";
     this.kind = kind;
     this.status = status;
     this.details = details;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -65,13 +69,20 @@ async function toHttpError(response: Response): Promise<ApiError> {
       details,
     });
   }
+  const retryAfter = Number(response.headers.get("Retry-After"));
   return new ApiError({
     kind: "http",
     status,
     message: details.join(" ") || UNKNOWN_HTTP_MESSAGE,
     details,
+    ...(status === 429 && Number.isFinite(retryAfter) && retryAfter > 0
+      ? { retryAfterSeconds: retryAfter }
+      : {}),
   });
 }
+
+/** Disparado quando qualquer chamada (fora de `/auth/*`) recebe `401`: a sessão acabou (spec 0014, R10). */
+export const UNAUTHORIZED_EVENT = "auth:unauthorized";
 
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "DELETE";
@@ -93,6 +104,8 @@ export async function apiRequest(
     response = await fetch(`${API_URL}${path}`, {
       method,
       signal,
+      // A sessão vai num cookie HttpOnly: o JavaScript do app nunca lê a credencial.
+      credentials: "include",
       headers: {
         Accept: "application/json",
         ...(body === undefined || body instanceof FormData
@@ -106,7 +119,12 @@ export async function apiRequest(
     throw new ApiError({ kind: "network", message: NETWORK_MESSAGE });
   }
 
-  if (!response.ok) throw await toHttpError(response);
+  if (!response.ok) {
+    if (response.status === 401 && !path.startsWith("/auth/")) {
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+    throw await toHttpError(response);
+  }
   if (response.status === 204) return undefined;
 
   try {

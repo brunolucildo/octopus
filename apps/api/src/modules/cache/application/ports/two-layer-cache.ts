@@ -14,6 +14,8 @@ export type CacheRequest<T> = {
   validate: (stored: unknown) => T | null;
   /** Calcula o valor no provedor (só roda em miss). */
   compute: () => Promise<T>;
+  /** Quando devolve `false`, o valor calculado é entregue mas não é gravado em nenhuma camada (ex.: traz segredo). */
+  shouldStore?: (value: T) => boolean;
 };
 
 export type CacheResult<T> = { value: T; source: CacheSource };

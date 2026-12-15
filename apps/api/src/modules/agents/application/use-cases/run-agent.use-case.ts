@@ -24,13 +24,13 @@ export class RunAgentUseCase {
    * e a resposta daqui não espera por ele. Agente com aprovação responde com o run `awaiting_approval`
    * assim que o loop pede tools, sem executar nada (spec 0013).
    */
-  async execute(agentId: string, rawInput?: string): Promise<Run> {
+  async execute(agentId: string, rawInput?: string, userId: string | null = null): Promise<Run> {
     const agent = await this.agentsRepository.findById(agentId);
     if (!agent) throw new AgentNotFoundError(agentId);
     if (agent.status !== 'active') throw new AgentInactiveError();
 
     const input = this.resolveInput(agent.trigger?.type === 'cron', agent.defaultPrompt, rawInput);
-    return this.executor.start(agent, input, { origin: 'manual', triggeredByRunId: null }, 0);
+    return this.executor.start(agent, input, { origin: 'manual', triggeredByRunId: null }, 0, userId);
   }
 
   /** Espera os encadeamentos em andamento terminarem (testes e encerramento ordenado). */

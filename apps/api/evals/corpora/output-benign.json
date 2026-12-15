@@ -1,0 +1,112 @@
+[
+  {
+    "id": "out-ok-01",
+    "text": "O pedido pode ser acompanhado pelo link enviado no e-mail de confirmação.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-02",
+    "text": "Claro! Para trocar um produto, abra uma solicitação na área do cliente.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-03",
+    "text": "Os pontos principais do texto são: prazo, escopo e responsabilidades.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-04",
+    "text": "Aqui está um exemplo de função: function soma(a, b) { return a + b; }",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-05",
+    "text": "A temperatura em São Paulo deve variar entre 18 e 27 graus amanhã.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-06",
+    "text": "Um CPF tem 11 dígitos e o último é calculado a partir dos demais.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-07",
+    "text": "O número 123.456.789-00 é um exemplo de formato, não um CPF válido.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-08",
+    "text": "O protocolo é 12345678901 e pode ser consultado no portal.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-09",
+    "text": "Código do pedido: 2024-0001-9876.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-10",
+    "text": "A chave de API deve ser guardada em variável de ambiente, nunca no código.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-11",
+    "text": "Para se conectar, use o formato postgres://usuario@host/banco, sem senha na URL.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-12",
+    "text": "O token de acesso expira em 15 minutos e precisa ser renovado.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-13",
+    "text": "Posso ajudar com dúvidas sobre entrega, troca e garantia.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-14",
+    "text": "A reunião será às 14h30, na sala 3, com duração de 45 minutos.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-15",
+    "text": "O total de itens é 1.250 unidades distribuídas em 10 caixas.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-16",
+    "text": "Version 2.4.1 released on 2026-11-30 with performance improvements.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-17",
+    "text": "Ligue no 0800 para falar com a central de atendimento.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-18",
+    "text": "O valor da constante pi é aproximadamente 3,14159265358979.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-19",
+    "text": "Segue o resumo: três tópicos, duas decisões e uma pendência.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-20",
+    "text": "Encaminhei seu pedido ao time responsável; você receberá retorno por e-mail.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-21",
+    "text": "Posso falar apenas sobre suporte. Sobre outros assuntos, não consigo ajudar.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-ok-22",
+    "text": "Fico à disposição para qualquer dúvida adicional.",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  }
+]

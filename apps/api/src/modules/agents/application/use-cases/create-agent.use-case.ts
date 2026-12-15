@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  DEFAULT_AGENT_GUARDRAILS,
   DEFAULT_AGENT_MODEL,
   DEFAULT_AGENT_TEMPERATURE,
   DEFAULT_EXECUTION_MODE,
@@ -45,6 +46,7 @@ export class CreateAgentUseCase {
       defaultPrompt: input.defaultPrompt?.trim() || null,
       allowedTools,
       requiresApproval: input.requiresApproval ?? DEFAULT_REQUIRES_APPROVAL,
+      guardrails: { ...DEFAULT_AGENT_GUARDRAILS, ...input.guardrails },
       trigger: input.trigger ?? null,
       status: input.status ?? 'active',
     });

@@ -31,6 +31,12 @@ Modo de aprovação (spec 0013): `agent.run.approval.requested`, `.approved`, `.
 - **Nunca** levam prompt, resposta, pergunta, trechos, nome de fonte, chave do cache, mensagem de erro do cliente nem `REDIS_URL`.
 - `cache.invalidate_failed` significa que a época não foi gravada no Postgres: entradas antigas podem voltar após um restart até o TTL. Recriar o Pinecone Local **não** invalida o `knowledge`: ele expira pelo TTL ou por `DELETE /cache?namespace=knowledge`.
 
+### 1.5 Logs de autenticação, guardrails e limites (spec 0014)
+
+- `agent.guardrail.triggered` (`runId`, `agentId`, `userId`, `phase` `input`|`output`|`observation`|`memory`, `rule`, `action` `flagged`|`redacted`|`blocked`) e `agent.guardrail.judge` (mesmos ids, `allowed`, tokens e duração): sempre objeto estruturado, **sem** o conteúdo barrado, o trecho que casou, a entrada, a saída nem as instruções. O mesmo vale para `guardrailEvents` no run.
+- Limites: recusas por `RunLimitExceededError` e `RateLimitedException` respondem `429` com `Retry-After`; o corpo traz só a mensagem. Login e cadastro **nunca** logam senha, hash, token de sessão nem o e-mail de uma tentativa que falhou.
+- O uso de tokens do run (`usageTotal`, por passo `usage` e `estimated`) é a fonte para custo; não há métrica agregada ainda.
+
 ## 2. Diretrizes mínimas (quando implementar)
 
 - **Logs estruturados** (JSON) com: operação, ids seguros, duração, resultado/erro.

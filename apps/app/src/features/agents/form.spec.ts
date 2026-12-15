@@ -21,6 +21,7 @@ const agent: Agent = {
   defaultPrompt: null,
   allowedTools: [],
   requiresApproval: false,
+  guardrails: { judge: false, pii: "flag" },
   trigger: { type: "webhook", config: { endpoint: "https://exemplo.test/hook" } },
   status: "active",
   createdAt: "2026-12-09T12:00:00.000Z",
@@ -420,5 +421,39 @@ describe("tools permitidas", () => {
 
     expect(fieldErrors.allowedTools).toBe('Tool desconhecida: "x".');
     expect(unmapped).toEqual([]);
+  });
+});
+
+describe("guardrails do agente (spec 0014)", () => {
+  it("vêm com o juiz desligado e PII em flag, e refletem o agente ao editar", () => {
+    expect(emptyFormValues).toMatchObject({ judge: false, pii: "flag" });
+    expect(
+      valuesFromAgent({ ...agent, guardrails: { judge: true, pii: "block" } }),
+    ).toMatchObject({ judge: true, pii: "block" });
+  });
+
+  it("na criação só envia os guardrails quando diferem dos padrões", () => {
+    expect(buildCreatePayload(values())).not.toHaveProperty("guardrails");
+    expect(buildCreatePayload(values({ judge: true }))).toMatchObject({
+      guardrails: { judge: true, pii: "flag" },
+    });
+    expect(buildCreatePayload(values({ pii: "redact" }))).toMatchObject({
+      guardrails: { judge: false, pii: "redact" },
+    });
+  });
+
+  it("no PATCH envia só o campo de guardrail que mudou", () => {
+    expect(buildUpdatePayload(valuesFromAgent(agent), agent)).toEqual({});
+    expect(buildUpdatePayload({ ...valuesFromAgent(agent), pii: "block" }, agent)).toEqual({
+      guardrails: { pii: "block" },
+    });
+    expect(buildUpdatePayload({ ...valuesFromAgent(agent), judge: true }, agent)).toEqual({
+      guardrails: { judge: true },
+    });
+  });
+
+  it("limita as instruções a 20.000 caracteres", () => {
+    expect(validateForm(values({ instructions: "a".repeat(20_000) })).instructions).toBeUndefined();
+    expect(validateForm(values({ instructions: "a".repeat(20_001) })).instructions).toMatch(/20000/);
   });
 });

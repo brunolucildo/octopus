@@ -64,6 +64,10 @@ Regras práticas:
 - Prefira os pacotes first-party do Nest quando o problema se encaixar (config, validation, swagger, etc.), antes de adicionar lib paralela.
 - Validação pode usar Standard Schema (`@Body({ schema })`) conforme a doc do Nest 12.
 - Não use `console.log` em código de produto; use logger estruturado.
+- **Toda rota é privada por padrão** (spec 0014): o `AuthGuard` global nega sem sessão. Para abrir uma rota é preciso `@Public()` **e** entrada na lista do `test/auth-matrix.e2e-spec.ts`, que falha se uma rota nova nascer pública. Dentro de um handler, o usuário vem de `@CurrentUser()`.
+- Limites de tokens, tempo e concorrência vivem em `RunLimits` (`domain/run-limits.ts`), lidos do ambiente no boot; valor inválido impede a API de subir. Não espalhe constantes de limite: injete `RUN_LIMITS`.
+- Detectores de guardrail são funções puras em `domain/guardrails/` (sem Nest, sem rede); a orquestração (juiz, eventos, logs) fica em `application/guardrail-service.ts`. Evento de guardrail e log **nunca** carregam o conteúdo barrado. Ao adicionar um padrão de injeção ou de segredo, acrescente o caso ao corpus de `apps/api/evals/corpora/` (e um benigno parecido).
+- **Timeouts de proxy** (R24): o servidor fixa `requestTimeout = RUN_TIMEOUT_MS + 60 s` e `headersTimeout = 30 s` em `server-timeouts.ts`. Qualquer proxy/balanceador na frente da API precisa de timeout de leitura maior que isso; ao mudar `RUN_TIMEOUT_MS`, revise o do proxy.
 
 ## 5. Dados (quando houver banco)
 
@@ -106,6 +110,7 @@ Regras:
 - Bug corrigido ganha teste de regressão.
 - Não invente comando de teste: use os scripts reais do `package.json`.
 - Migrations com valor novo de enum (spec 0013, ADR 0012): `ALTER TYPE … ADD VALUE` não pode ser usado na mesma transação em que o valor nasce (nem num `CHECK`), e o `drizzle-kit migrate` roda todas as pendentes numa transação só: num `CHECK`, compare `coluna::text = 'valor'` em vez do literal do enum. Teste migration contra uma **cópia do banco existente** (`pg_dump`), não só contra um banco vazio nem arquivo a arquivo no `psql`. `CHECK` sobre coluna anulável precisa de `is not null` explícito: `NULL = 'x'` é `NULL` e o Postgres aceita. Confira migration nova num banco descartável (`create database …`), nunca no de desenvolvimento.
+- Testes de segurança e limites (spec 0014): detectores com tabelas de casos sintéticos; limites com relógio injetado (`RUN_CLOCK`) e modelo falso, sem rede; o helper `apps/api/test/support/agents-fixtures.ts` monta `GuardrailService`, `RunLimiter` e `RunLimits` para os testes que constroem `AgentLoop`/`RunExecutor` à mão. Os e2e de outros módulos usam `withTestAuth(...)` (`test/support/auth.ts`), que troca só a resolução da sessão: o guard continua ativo. Segredo, CPF e chave nos testes são valores **inventados**.
 - Runs em memória (spec 0013): estado que o processo perde ao reiniciar (loop pausado) precisa de reconciliação na subida e de teste com `vi.useFakeTimers()` para prazos; mock de modelo em teste de dois runs decide pelo histórico, não por fila global.
 
 ## 9. Dependências

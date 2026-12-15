@@ -1,8 +1,13 @@
 import { MissingProviderKeyError, RunTimeoutError } from './errors.js';
+import { redactKnownSecrets } from './guardrails/secret-patterns.js';
 
 const MAX_ERROR_LENGTH = 300;
 
-/** Remove chaves e tokens de um texto antes de ele ser gravado ou devolvido. */
+/**
+ * Remove chaves e tokens de um texto antes de ele ser gravado ou devolvido. Mantém os marcadores `sk-***`,
+ * `Bearer ***` e `***` (valores explícitos); os formatos e valores do servidor acrescentados pela spec 0014
+ * saem como `[REDIGIDO]`.
+ */
 export function redactSecrets(text: string, secrets: Array<string | undefined> = []): string {
   let result = text
     .replace(/sk-[A-Za-z0-9_-]{8,}/g, 'sk-***')
@@ -11,7 +16,12 @@ export function redactSecrets(text: string, secrets: Array<string | undefined> =
   for (const secret of secrets) {
     if (secret !== undefined && secret.length >= 8) result = result.split(secret).join('***');
   }
-  return result;
+  return redactKnownSecrets(result);
+}
+
+/** O texto traz algum segredo (formato conhecido ou valor do servidor)? */
+export function containsSecret(text: string): boolean {
+  return redactSecrets(text) !== text;
 }
 
 /** Texto legível em pt-BR para um run que falhou: sem stack, sem chave, com tamanho limitado. */

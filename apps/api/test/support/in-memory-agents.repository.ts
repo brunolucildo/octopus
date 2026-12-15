@@ -1,5 +1,5 @@
 import type { AgentsRepository } from './../../src/modules/agents/application/ports/agents.repository.js';
-import type { Agent, CreateAgentInput, UpdateAgentInput } from './../../src/modules/agents/domain/agent.js';
+import { DEFAULT_AGENT_GUARDRAILS, type Agent, type CreateAgentInput, type UpdateAgentInput } from './../../src/modules/agents/domain/agent.js';
 import { AgentNameConflictError } from './../../src/modules/agents/domain/errors.js';
 
 export class InMemoryAgentsRepository implements AgentsRepository {
@@ -27,6 +27,7 @@ export class InMemoryAgentsRepository implements AgentsRepository {
       defaultPrompt: input.defaultPrompt ?? null,
       allowedTools: input.allowedTools ?? [],
       requiresApproval: input.requiresApproval ?? false,
+      guardrails: { ...DEFAULT_AGENT_GUARDRAILS, ...input.guardrails },
       trigger: input.trigger ?? null,
       status: input.status ?? 'active',
       createdAt: now,
@@ -58,6 +59,7 @@ export class InMemoryAgentsRepository implements AgentsRepository {
     const updated: Agent = {
       ...current,
       ...input,
+      guardrails: input.guardrails ? { ...current.guardrails, ...input.guardrails } : current.guardrails,
       description: input.description !== undefined ? (input.description ?? null) : current.description,
       trigger: input.trigger !== undefined ? (input.trigger ?? null) : current.trigger,
       updatedAt: new Date('2026-12-09T13:00:00.000Z'),

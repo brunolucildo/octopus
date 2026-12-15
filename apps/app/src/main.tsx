@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "@/app";
+import { AuthGate } from "@/features/auth/components/auth-gate";
 import { Toaster } from "@/components/ui/sonner";
 import { Mascot } from "@/features/mascot/components/mascot";
 import { shouldRetry } from "@/features/agents/hooks";
@@ -23,7 +24,9 @@ if (rootElement === null) throw new Error("Elemento #root não encontrado.");
 createRoot(rootElement).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
-      <App />
+      <AuthGate>
+        <App />
+      </AuthGate>
       <Mascot />
       <Toaster position="bottom-left" />
     </QueryClientProvider>

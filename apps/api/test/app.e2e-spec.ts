@@ -3,6 +3,7 @@ import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
 import { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { withTestAuth } from './support/auth.js';
 import { RUNS_REPOSITORY } from './../src/modules/agents/application/ports/runs.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
 
@@ -10,9 +11,9 @@ describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
+    const moduleFixture: TestingModule = await withTestAuth(Test.createTestingModule({
       imports: [AppModule],
-    })
+    }))
       // O reconciliador de runs pendentes consulta o repositório na subida: sem banco nos testes.
       .overrideProvider(RUNS_REPOSITORY)
       .useValue(new InMemoryRunsRepository())

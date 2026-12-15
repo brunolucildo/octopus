@@ -3,7 +3,10 @@ import {
   DEFAULT_AGENT_MODEL,
   DEFAULT_AGENT_TEMPERATURE,
   DEFAULT_EXECUTION_MODE,
+  DEFAULT_JUDGE_ENABLED,
+  DEFAULT_PII_MODE,
   DEFAULT_REQUIRES_APPROVAL,
+  INSTRUCTIONS_MAX_LENGTH,
   MAX_AGENT_TEMPERATURE,
   MIN_AGENT_TEMPERATURE,
   type Agent,
@@ -11,6 +14,7 @@ import {
   type AgentTrigger,
   type CreateAgentPayload,
   type ExecutionMode,
+  type PiiMode,
   type UpdateAgentPayload,
 } from "./types";
 
@@ -35,6 +39,10 @@ export type AgentFormValues = {
   allowedTools: string[];
   /** Exige aprovação do operador antes de qualquer tool executar (spec 0013). */
   requiresApproval: boolean;
+  /** Verificação por modelo-juiz na entrada e na saída (spec 0014). */
+  judge: boolean;
+  /** Tratamento de dados pessoais na saída (spec 0014). */
+  pii: PiiMode;
 };
 
 export type FormField = keyof AgentFormValues;
@@ -59,6 +67,8 @@ export const emptyFormValues: AgentFormValues = {
   defaultPrompt: "",
   allowedTools: [],
   requiresApproval: DEFAULT_REQUIRES_APPROVAL,
+  judge: DEFAULT_JUDGE_ENABLED,
+  pii: DEFAULT_PII_MODE,
 };
 
 export function valuesFromAgent(agent: Agent): AgentFormValues {
@@ -77,6 +87,8 @@ export function valuesFromAgent(agent: Agent): AgentFormValues {
     defaultPrompt: agent.defaultPrompt ?? "",
     allowedTools: agent.allowedTools,
     requiresApproval: agent.requiresApproval,
+    judge: agent.guardrails.judge,
+    pii: agent.guardrails.pii,
   };
 }
 
@@ -120,7 +132,10 @@ export function validateForm(values: AgentFormValues): FormErrors {
   else if (name.length > NAME_MAX_LENGTH)
     errors.name = `O nome deve ter no máximo ${NAME_MAX_LENGTH} caracteres.`;
 
-  if (values.instructions.trim() === "") errors.instructions = "Informe as instruções do agente.";
+  const instructions = values.instructions.trim();
+  if (instructions === "") errors.instructions = "Informe as instruções do agente.";
+  else if (instructions.length > INSTRUCTIONS_MAX_LENGTH)
+    errors.instructions = `As instruções devem ter no máximo ${INSTRUCTIONS_MAX_LENGTH} caracteres.`;
 
   if (values.model.trim().length > MODEL_MAX_LENGTH) {
     errors.model = `O modelo deve ter no máximo ${MODEL_MAX_LENGTH} caracteres.`;
@@ -180,6 +195,8 @@ export const FIELD_ORDER: FormField[] = [
   "defaultPrompt",
   "allowedTools",
   "requiresApproval",
+  "judge",
+  "pii",
 ];
 
 export function buildTrigger(values: AgentFormValues): AgentTrigger | null {
@@ -222,6 +239,10 @@ export function buildCreatePayload(values: AgentFormValues): CreateAgentPayload 
     ...(values.requiresApproval === DEFAULT_REQUIRES_APPROVAL
       ? {}
       : { requiresApproval: values.requiresApproval }),
+    // Padrões da API (juiz desligado, PII em "flag"): só envia o que foi alterado.
+    ...(values.judge === DEFAULT_JUDGE_ENABLED && values.pii === DEFAULT_PII_MODE
+      ? {}
+      : { guardrails: { judge: values.judge, pii: values.pii } }),
   };
 }
 
@@ -274,6 +295,11 @@ export function buildUpdatePayload(values: AgentFormValues, agent: Agent): Updat
 
   if (values.requiresApproval !== agent.requiresApproval)
     payload.requiresApproval = values.requiresApproval;
+
+  const guardrails: Partial<Agent["guardrails"]> = {};
+  if (values.judge !== agent.guardrails.judge) guardrails.judge = values.judge;
+  if (values.pii !== agent.guardrails.pii) guardrails.pii = values.pii;
+  if (Object.keys(guardrails).length > 0) payload.guardrails = guardrails;
 
   return payload;
 }

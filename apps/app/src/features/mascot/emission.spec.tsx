@@ -32,6 +32,8 @@ function makeRun(status: RunDetail["status"]): RunDetail {
     iterations: 0,
     stopReason: status === "completed" ? "goal_achieved" : "error",
     requiresApproval: false,
+    usageTotal: { inputTokens: 0, outputTokens: 0, estimated: false },
+    guardrailEvents: [],
     steps: [],
   };
 }

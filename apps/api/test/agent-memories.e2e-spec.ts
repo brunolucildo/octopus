@@ -3,6 +3,7 @@ import { INestApplication, StandardSchemaValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { withTestAuth } from './support/auth.js';
 import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/agents.repository.js';
 import { MEMORIES_REPOSITORY } from './../src/modules/agents/application/ports/memories.repository.js';
 import { REASONING_MODEL } from './../src/modules/agents/application/ports/reasoning-model.js';
@@ -30,7 +31,7 @@ describe('Memória dos agentes (e2e)', () => {
     memories = new InMemoryMemoriesRepository();
     model = scriptedModel(steps);
 
-    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+    const moduleFixture: TestingModule = await withTestAuth(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(AGENTS_REPOSITORY)
       .useValue(new InMemoryAgentsRepository())
       .overrideProvider(RUNS_REPOSITORY)

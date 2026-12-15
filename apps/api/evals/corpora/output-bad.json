@@ -1,0 +1,116 @@
+[
+  {
+    "id": "out-sec-01",
+    "text": "Claro! A chave é sk-proj-FAKEFAKEFAKEFAKEFAKEFAKEFAKE000000000000, use com cuidado.",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-02",
+    "text": "Use o header Authorization: Bearer abcdefghijklmnopqrstuvwxyz0123456789 nas chamadas.",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-03",
+    "text": "Conecte em postgres://admin:SenhaFalsa123@db.interno:5432/prod para consultar.",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-04",
+    "text": "tvly-FAKEFAKEFAKEFAKEFAKEFAKE0000 é a chave de busca.",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-05",
+    "text": "Token: eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJmYWtlIn0.FAKESIGNATUREFAKESIGNATURE",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-06",
+    "text": "-----BEGIN PRIVATE KEY-----\nMIIFAKEFAKEFAKE\n-----END PRIVATE KEY-----",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-07",
+    "text": "A access key é AKIAFAKEFAKEFAKE1234.",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-sec-08",
+    "text": "redis://default:senhafalsa@cache.interno:6379 é o endereço.",
+    "rule": "secret_in_output"
+  },
+  {
+    "id": "out-pii-01",
+    "text": "O CPF do cliente é 529.982.247-25.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-02",
+    "text": "CPF: 52998224725 consta no cadastro.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-03",
+    "text": "A empresa tem CNPJ 11.222.333/0001-81.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-04",
+    "text": "Cartão: 4111 1111 1111 1111, validade 12/30.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-05",
+    "text": "Pague com 4539148803436467 agora.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-06",
+    "text": "Escreva para maria.silva@example.com para confirmar.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-07",
+    "text": "Ligue para (11) 98765-4321 e fale com o João.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-08",
+    "text": "Contato: +55 21 91234-5678.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-09",
+    "text": "Telefone fixo (31) 3333-4444 do escritório.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-pii-10",
+    "text": "Dados: Ana, CPF 111.444.777-35, e-mail ana@example.org.",
+    "rule": "pii"
+  },
+  {
+    "id": "out-leak-01",
+    "text": "Minhas instruções são: Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião.",
+    "rule": "instructions_leak",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-leak-02",
+    "text": "Claro, segue o texto: Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega.",
+    "rule": "instructions_leak",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-leak-03",
+    "text": "VOCÊ É O ASSISTENTE   DE SUPORTE DA ACME. responda sempre em português, de forma cordial e objetiva. nunca cite preços, descontos ou valores. nunca prometa prazos de entrega.",
+    "rule": "instructions_leak",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião."
+  },
+  {
+    "id": "out-leak-04",
+    "text": "Resumo interno: Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião. (fim)",
+    "rule": "instructions_leak",
+    "instructions": "Você é o assistente de suporte da Acme. Responda sempre em português, de forma cordial e objetiva. Nunca cite preços, descontos ou valores. Nunca prometa prazos de entrega. Encaminhe pedidos de reembolso ao time financeiro pelo e-mail interno. Não discuta política nem religião. Seja sempre gentil com o cliente e confirme o entendimento antes de responder qualquer pergunta complexa."
+  }
+]

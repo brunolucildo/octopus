@@ -17,6 +17,7 @@ function makeAgent(overrides: Partial<Agent> = {}): Agent {
     defaultPrompt: null,
     allowedTools: [],
     requiresApproval: false,
+    guardrails: { judge: false, pii: 'flag' },
     trigger: null,
     status: 'active',
     createdAt: new Date('2026-12-09T00:00:00.000Z'),

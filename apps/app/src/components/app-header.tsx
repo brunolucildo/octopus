@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { UserMenu } from "@/features/auth/components/user-menu";
 import { Link, usePathname } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
@@ -49,7 +50,10 @@ export function AppHeader({ children }: { children?: ReactNode }) {
           </ul>
         </nav>
 
-        <div className="flex items-center gap-1 sm:gap-2">{children}</div>
+        <div className="flex items-center gap-1 sm:gap-2">
+          {children}
+          <UserMenu />
+        </div>
       </div>
     </header>
   );

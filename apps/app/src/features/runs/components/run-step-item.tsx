@@ -6,6 +6,7 @@ import {
   STEP_DECISION_LABEL,
   labelOf,
   transitionPath,
+  usageLabel,
   type RunApproval,
   type RunObservation,
   type RunStep,
@@ -112,6 +113,7 @@ export function RunStepItem({ step }: { step: RunStep }) {
           <Badge variant="secondary">{DECISION_SOURCE_LABEL[step.decisionSource]}</Badge>
         )}
         <span className="ml-auto text-sm tabular-nums text-muted-foreground">
+          {usageLabel(step.usage) !== "—" && `${usageLabel(step.usage)} · `}
           {formatDuration(step.durationMs)}
         </span>
       </div>

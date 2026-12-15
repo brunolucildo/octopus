@@ -9,6 +9,7 @@ import type { RunsRepository } from '../ports/runs.repository.js';
 import { RunAgentUseCase } from './run-agent.use-case.js';
 import { PendingApprovals } from '../pending-approvals.js';
 import { RunExecutor } from '../run-executor.js';
+import { testGuardrails, testLimits, testRunLimiter } from '../../../../../test/support/agents-fixtures.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 
@@ -24,6 +25,7 @@ function makeAgent(n: number, overrides: Partial<Agent> = {}): Agent {
     defaultPrompt: null,
     allowedTools: [],
     requiresApproval: false,
+    guardrails: { judge: false, pii: 'flag' },
     trigger: null,
     status: 'active',
     createdAt: new Date('2026-12-10T00:00:00.000Z'),
@@ -51,7 +53,7 @@ function setup(agents: Agent[], reply: (request: FakeRun) => Promise<string> = a
   };
   const agentsRepository = { findById: vi.fn(async (agentId: string) => byId.get(agentId) ?? null) } as unknown as AgentsRepository;
   const runMock = vi.fn(reply);
-  const loop = new AgentLoop(finalAnswerModel(runMock));
+  const loop = new AgentLoop(finalAnswerModel(runMock), testGuardrails(), testLimits());
   const useCase = new RunAgentUseCase(
     agentsRepository,
     new RunExecutor(
@@ -62,6 +64,9 @@ function setup(agents: Agent[], reply: (request: FakeRun) => Promise<string> = a
       { canUse: () => true },
       new InMemoryMemoriesRepository(),
       new PendingApprovals(),
+      testGuardrails(),
+      testRunLimiter(),
+      testLimits(),
     ),
   );
   return { useCase, runs, runMock, runsRepository };

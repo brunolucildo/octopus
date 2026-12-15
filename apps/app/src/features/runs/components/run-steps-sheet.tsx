@@ -14,10 +14,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api-client";
 import { formatDateTime, formatDuration } from "@/lib/format";
 import { useRunDetailQuery } from "../hooks";
-import { iterationsLabel, stopReasonLabel, type Run } from "../types";
+import { GUARDRAIL_RULE_LABEL, labelOf } from "../types";
+import { blockingEvent, iterationsLabel, stopReasonLabel, usageLabel, type Run } from "../types";
 import { RunApprovalSection } from "./run-approval-panel";
-import { RunStatusBadge, RunText } from "./run-parts";
+import { GuardrailEvents, OutcomeBadge, RunStatusBadge, RunText } from "./run-parts";
 import { RunStepItem } from "./run-step-item";
+
+function labelOfRule(rule: string): string {
+  return labelOf(GUARDRAIL_RULE_LABEL, rule);
+}
 
 /** Com segundos, para o nome acessível do botão distinguir runs do mesmo minuto. */
 const triggerDateFormatter = new Intl.DateTimeFormat("pt-BR", {
@@ -51,10 +56,22 @@ function RunStepsHeader({ run }: { run: Run }) {
         <SummaryItem label="Duração">
           <span className="tabular-nums">{formatDuration(run.durationMs)}</span>
         </SummaryItem>
+        <SummaryItem label="Tokens">
+          <span className="tabular-nums">{usageLabel(run.usageTotal)}</span>
+        </SummaryItem>
       </dl>
+      {run.stopReason === "guardrail_blocked" && (
+        <div>
+          <OutcomeBadge
+            tone="error"
+            label={`Bloqueado por guardrail${blockingEvent(run.guardrailEvents) ? `: ${labelOfRule(blockingEvent(run.guardrailEvents)?.rule ?? "")}` : ""}`}
+          />
+        </div>
+      )}
       {run.status === "failed" && (
         <RunText label="Erro" text={run.error ?? "Falha sem detalhes."} tone="error" />
       )}
+      <GuardrailEvents events={run.guardrailEvents} />
     </div>
   );
 }

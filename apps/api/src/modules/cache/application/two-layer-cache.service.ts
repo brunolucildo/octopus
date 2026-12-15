@@ -149,6 +149,7 @@ export class TwoLayerCacheService implements TwoLayerCache, CacheInvalidator, Ca
   }
 
   private async write<T>(request: CacheRequest<T>, keyHash: string, ttl: NamespaceTtl, value: T): Promise<void> {
+    if (request.shouldStore?.(value) === false) return;
     const { namespace, signal } = request;
     // Abort do run (tempo limite) e entrada grande demais: nada é gravado.
     if (signal?.aborted) return;

@@ -5,6 +5,7 @@ import { drizzle } from 'drizzle-orm/node-postgres';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AgentsModule } from './modules/agents/agents.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 import { CacheModule } from './modules/cache/cache.module.js';
 import { RagModule } from './modules/rag/rag.module.js';
 
@@ -27,6 +28,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
         autoCloseConnection: true,
       }),
     }),
+    AuthModule,
     CacheModule,
     AgentsModule,
     RagModule,

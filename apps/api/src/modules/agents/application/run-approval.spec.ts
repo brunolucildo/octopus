@@ -22,6 +22,7 @@ import { ApproveRunUseCase } from './use-cases/approve-run.use-case.js';
 import { DeleteAgentUseCase } from './use-cases/delete-agent.use-case.js';
 import { RejectRunUseCase } from './use-cases/reject-run.use-case.js';
 import { RunAgentUseCase } from './use-cases/run-agent.use-case.js';
+import { testGuardrails, testLimits, testRunLimiter } from '../../../../test/support/agents-fixtures.js';
 
 const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
 const NOW = new Date('2026-12-14T12:00:00.000Z');
@@ -38,6 +39,7 @@ function makeAgent(n: number, overrides: Partial<Agent> = {}): Agent {
     defaultPrompt: null,
     allowedTools: ['get_temperature'],
     requiresApproval: true,
+    guardrails: { judge: false, pii: 'flag' },
     trigger: null,
     status: 'active',
     createdAt: NOW,
@@ -69,11 +71,14 @@ function setup(agents: Agent[], steps: Parameters<typeof scriptedModel>[0]) {
   const executor = new RunExecutor(
     agentsRepository,
     runs,
-    new AgentLoop(scriptedModel(steps)),
+    new AgentLoop(scriptedModel(steps), testGuardrails(), testLimits()),
     { list: () => [tool] },
     { canUse: () => true },
     new InMemoryMemoriesRepository(),
     pending,
+    testGuardrails(),
+    testRunLimiter(),
+    testLimits(),
   );
   return {
     byId,
@@ -313,7 +318,7 @@ describe('aprovação de runs (spec 0013)', () => {
       const paused = await run.execute(a.id, 'oi');
       const late = new Date(paused.steps[0]!.approval!.requestedAt.getTime() + RUN_APPROVAL_TTL_MS + 1_000);
 
-      await expect(approve.execute(a.id, paused.id, late)).rejects.toBeInstanceOf(RunNotAwaitingApprovalError);
+      await expect(approve.execute(a.id, paused.id, null, late)).rejects.toBeInstanceOf(RunNotAwaitingApprovalError);
 
       expect(execute).not.toHaveBeenCalled();
       expect(runs.items[0]).toMatchObject({ status: 'failed', stopReason: 'approval_expired' });

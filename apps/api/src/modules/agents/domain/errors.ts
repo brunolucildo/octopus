@@ -95,3 +95,22 @@ export class RunNotFoundError extends Error {
     this.name = 'RunNotFoundError';
   }
 }
+
+/** Limite de execuções por usuário, simultâneas ou de aprovações pendentes (spec 0014); vira `429` com `Retry-After`. */
+export class RunLimitExceededError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number,
+  ) {
+    super(message);
+    this.name = 'RunLimitExceededError';
+  }
+}
+
+/** A entrada de um run manual foi barrada por um guardrail (spec 0014); vira `422` e nenhum run é criado. */
+export class GuardrailBlockedError extends Error {
+  constructor(readonly rule: string) {
+    super(`Entrada bloqueada por política de segurança (${rule}).`);
+    this.name = 'GuardrailBlockedError';
+  }
+}

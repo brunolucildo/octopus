@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "39adcb20-aa45-41c5-8b8e-8ee597364be6",
+  "prevIds": [
+    "ba9cb9fb-3859-4d0d-b0d8-44a46ac0ba5e"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agents",
+        "guardrails"
+      ],
+      "writes": [
+        "s|col|public.agents.guardrails",
+        "n|col|public.agents.guardrails",
+        "e|col|public.agents.guardrails"
+      ],
+      "reads": [
+        "n|tbl|public.agents",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "guardrails",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"judge\":false,\"pii\":\"flag\"}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

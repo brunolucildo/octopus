@@ -13,6 +13,21 @@ export const DEFAULT_EXECUTION_MODE: ExecutionMode = 'loop';
 
 export const DEFAULT_REQUIRES_APPROVAL = false;
 
+/**
+ * Dados pessoais na saída (spec 0014, R31): `off` não olha, `flag` só marca o run (padrão), `redact` troca por
+ * `[PII]` e `block` falha o run com `guardrail_blocked`.
+ */
+export const PII_MODES = ['off', 'flag', 'redact', 'block'] as const;
+export type PiiMode = (typeof PII_MODES)[number];
+
+/** Guardrails configuráveis por agente. `judge` liga a verificação por modelo-juiz (consome tokens). */
+export type AgentGuardrails = {
+  judge: boolean;
+  pii: PiiMode;
+};
+
+export const DEFAULT_AGENT_GUARDRAILS: AgentGuardrails = { judge: false, pii: 'flag' };
+
 /** Temperatura do modelo: de 0.1 a 2.0, em passos de 0.1, padrão 1.0. */
 export const MIN_AGENT_TEMPERATURE = 0.1;
 export const MAX_AGENT_TEMPERATURE = 2;
@@ -57,6 +72,7 @@ export type Agent = {
   allowedTools: string[];
   /** Com `true`, nenhuma tool executa sem o operador aprovar a proposta do run (spec 0013). */
   requiresApproval: boolean;
+  guardrails: AgentGuardrails;
   trigger: AgentTrigger | null;
   status: AgentStatus;
   createdAt: Date;
@@ -73,6 +89,7 @@ export type CreateAgentInput = {
   defaultPrompt?: string | null;
   allowedTools?: string[];
   requiresApproval?: boolean;
+  guardrails?: Partial<AgentGuardrails>;
   trigger?: AgentTrigger | null;
   status?: AgentStatus;
 };
@@ -87,6 +104,7 @@ export type UpdateAgentInput = {
   defaultPrompt?: string | null;
   allowedTools?: string[];
   requiresApproval?: boolean;
+  guardrails?: Partial<AgentGuardrails>;
   trigger?: AgentTrigger | null;
   status?: AgentStatus;
 };

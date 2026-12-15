@@ -3,6 +3,7 @@ import { INestApplication, StandardSchemaValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { withTestAuth } from './support/auth.js';
 import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/agents.repository.js';
 import { RUNS_REPOSITORY } from './../src/modules/agents/application/ports/runs.repository.js';
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
@@ -14,9 +15,9 @@ describe('Agents (e2e)', () => {
 
   beforeEach(async () => {
     repo = new InMemoryAgentsRepository();
-    const moduleFixture: TestingModule = await Test.createTestingModule({
+    const moduleFixture: TestingModule = await withTestAuth(Test.createTestingModule({
       imports: [AppModule],
-    })
+    }))
       .overrideProvider(AGENTS_REPOSITORY)
       .useValue(repo)
       // O reconciliador de runs pendentes consulta o repositório na subida: sem banco nos testes.

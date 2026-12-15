@@ -14,6 +14,11 @@ import { CreateAgentUseCase } from './application/use-cases/create-agent.use-cas
 import { DeleteAgentMemoryUseCase } from './application/use-cases/delete-agent-memory.use-case.js';
 import { DeleteAgentUseCase } from './application/use-cases/delete-agent.use-case.js';
 import { AgentLoop } from './application/agent-loop.js';
+import { GuardrailService } from './application/guardrail-service.js';
+import { GUARDRAIL_JUDGE } from './application/ports/guardrail-judge.js';
+import { RUN_CLOCK, RunLimiter } from './application/run-limiter.js';
+import { RUN_LIMITS, loadRunLimits } from './domain/run-limits.js';
+import { MastraGuardrailJudge } from './infrastructure/mastra-guardrail-judge.js';
 import { PendingApprovals } from './application/pending-approvals.js';
 import { PendingRunsReconciler } from './application/pending-runs-reconciler.js';
 import { RunExecutor } from './application/run-executor.js';
@@ -91,6 +96,12 @@ import { ToolsController } from './interface/http/tools.controller.js';
       provide: TOOL_ACCESS_POLICY,
       useClass: AgentAllowedToolsPolicy,
     },
+    // Limites de tokens, tempo e concorrência (spec 0014): valor inválido impede a API de subir.
+    { provide: RUN_LIMITS, useFactory: () => loadRunLimits(process.env) },
+    { provide: RUN_CLOCK, useValue: () => Date.now() },
+    { provide: GUARDRAIL_JUDGE, useClass: MastraGuardrailJudge },
+    GuardrailService,
+    RunLimiter,
     CreateAgentUseCase,
     ListAgentsUseCase,
     GetAgentUseCase,

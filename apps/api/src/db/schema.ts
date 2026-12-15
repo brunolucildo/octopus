@@ -21,6 +21,7 @@ import {
   DEFAULT_AGENT_TEMPERATURE,
   DEFAULT_EXECUTION_MODE,
   DEFAULT_REQUIRES_APPROVAL,
+  DEFAULT_AGENT_GUARDRAILS,
   EXECUTION_MODES,
   MAX_AGENT_TEMPERATURE,
   MIN_AGENT_TEMPERATURE,
@@ -28,6 +29,7 @@ import {
 import { DECISION_SOURCES, RUN_STATUSES, STOP_REASONS } from '../modules/agents/domain/run.js';
 import type {
   DecisionSource,
+  GuardrailEvent,
   LoopState,
   RunOrigin,
   StepApprovalStatus,
@@ -35,7 +37,10 @@ import type {
   StepObservation,
   StepToolCall,
   StopReason,
+  TokenUsage,
 } from '../modules/agents/domain/run.js';
+
+import type { AgentGuardrails } from '../modules/agents/domain/agent.js';
 
 export const agentStatusEnum = pgEnum('agent_status', ['active', 'inactive']);
 export const agentExecutionModeEnum = pgEnum('agent_execution_mode', EXECUTION_MODES);
@@ -68,6 +73,11 @@ export const agents = pgTable(
       .default(sql`'{}'::text[]`),
     // Com `true`, nenhuma tool executa sem o operador aprovar a proposta do run (spec 0013).
     requiresApproval: boolean('requires_approval').notNull().default(DEFAULT_REQUIRES_APPROVAL),
+    // Guardrails do agente (spec 0014): juiz opcional e tratamento de dados pessoais na saída.
+    guardrails: jsonb('guardrails')
+      .$type<AgentGuardrails>()
+      .notNull()
+      .default(sql.raw(`'${JSON.stringify(DEFAULT_AGENT_GUARDRAILS)}'::jsonb`)),
     trigger: jsonb('trigger').$type<AgentTrigger | null>(),
     status: agentStatusEnum('status').notNull().default('active'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
@@ -95,6 +105,8 @@ export type StoredApproval = {
   requestedAt: string;
   decidedAt: string | null;
   reason: string | null;
+  /** Ausente nos passos gravados antes da autenticação (spec 0014). */
+  decidedByUserId?: string | null;
 };
 
 export const agentRuns = pgTable(
@@ -124,6 +136,14 @@ export const agentRuns = pgTable(
     stopReason: runStopReasonEnum('stop_reason').$type<StopReason>(),
     // Snapshot de `agents.requires_approval` no início do run.
     requiresApproval: boolean('requires_approval').notNull().default(false),
+    // Usuário que iniciou o run (spec 0014); o encadeado herda o da cadeia. Nulo em runs anteriores à autenticação.
+    startedByUserId: uuid('started_by_user_id').references((): AnyPgColumn => users.id, { onDelete: 'set null' }),
+    // Tokens do run, juiz incluído (spec 0014).
+    usageInputTokens: integer('usage_input_tokens').notNull().default(0),
+    usageOutputTokens: integer('usage_output_tokens').notNull().default(0),
+    usageEstimated: boolean('usage_estimated').notNull().default(false),
+    // O que os guardrails fizeram, sem conteúdo (spec 0014).
+    guardrailEvents: jsonb('guardrail_events').$type<GuardrailEvent[]>().notNull().default(sql`'[]'::jsonb`),
   },
   (table) => [
     index('agent_runs_agent_started_idx').on(table.agentId, table.startedAt.desc()),
@@ -155,6 +175,11 @@ export const agentRunSteps = pgTable(
     observations: jsonb('observations').$type<StepObservation[]>().notNull(),
     // Decisão do operador sobre a proposta de tools do passo; nulo quando o passo não exigiu aprovação.
     approval: jsonb('approval').$type<StoredApproval | null>(),
+    // Tokens da chamada ao modelo deste passo (spec 0014).
+    usage: jsonb('usage')
+      .$type<TokenUsage>()
+      .notNull()
+      .default(sql`'{"inputTokens":0,"outputTokens":0,"estimated":false}'::jsonb`),
     transitions: jsonb('transitions').$type<StoredTransition[]>().notNull(),
     startedAt: timestamp('started_at', { withTimezone: true }).notNull(),
     durationMs: integer('duration_ms').notNull(),
@@ -214,3 +239,27 @@ export type NewAgentRow = typeof agents.$inferInsert;
 export type AgentRunRow = typeof agentRuns.$inferSelect;
 export type AgentRunStepRow = typeof agentRunSteps.$inferSelect;
 export type AgentMemoryRow = typeof agentMemories.$inferSelect;
+
+// Contas e sessões (spec 0014). A senha só existe como hash lento; o `id` da sessão é o hash do token.
+export const users = pgTable('users', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  email: text('email').notNull().unique(),
+  name: text('name'),
+  passwordHash: text('password_hash').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+export type UserRow = typeof users.$inferSelect;
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: text('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+  },
+  (table) => [index('sessions_user_idx').on(table.userId), index('sessions_expires_idx').on(table.expiresAt)],
+);

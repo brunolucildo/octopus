@@ -15,6 +15,7 @@ import type { RunsRepository } from '../ports/runs.repository.js';
 import { RunAgentUseCase } from './run-agent.use-case.js';
 import { PendingApprovals } from '../pending-approvals.js';
 import { RunExecutor } from '../run-executor.js';
+import { testGuardrails, testLimits, testRunLimiter } from '../../../../../test/support/agents-fixtures.js';
 
 const agent: Agent = {
   id: '00000000-0000-4000-8000-000000000001',
@@ -27,6 +28,7 @@ const agent: Agent = {
   defaultPrompt: null,
   allowedTools: ['remember', 'forget', 'note'],
   requiresApproval: false,
+  guardrails: { judge: false, pii: 'flag' },
   trigger: null,
   status: 'active',
   createdAt: new Date('2026-12-14T00:00:00.000Z'),
@@ -59,11 +61,14 @@ function setup(steps: Parameters<typeof scriptedModel>[0], overrides: Partial<Ag
     new RunExecutor(
       agentsRepository,
       runsRepository,
-      new AgentLoop(model),
+      new AgentLoop(model, testGuardrails(), testLimits()),
       { list: () => tools },
       { canUse: () => true },
       memories,
       new PendingApprovals(),
+      testGuardrails(),
+      testRunLimiter(),
+      testLimits(),
     ),
   );
   return { useCase, create, model, memories };

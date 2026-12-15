@@ -14,6 +14,7 @@ import {
   UnprocessableEntityException,
   UnsupportedMediaTypeException,
   UploadedFile,
+  UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -25,7 +26,9 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
 } from '@nestjs/swagger';
+import { RagRateLimitGuard } from './rag-rate-limit.guard.js';
 import { DeleteSourceUseCase } from '../../application/use-cases/delete-source.use-case.js';
 import { IngestFileUseCase } from '../../application/use-cases/ingest-file.use-case.js';
 import { IngestTextUseCase } from '../../application/use-cases/ingest-text.use-case.js';
@@ -99,6 +102,8 @@ export class RagController {
   ) {}
 
   @Post('sources/text')
+  @UseGuards(RagRateLimitGuard)
+  @ApiTooManyRequestsResponse({ description: 'Mais de 30 requisições por minuto; veja `Retry-After`.' })
   @ApiCreatedResponse({ description: 'Fonte ingerida a partir do texto colado.' })
   @ApiBadRequestResponse({ description: 'Texto ou nome inválido.' })
   async createFromText(@Body({ schema: ingestTextSchema }) body: IngestTextBody) {
@@ -110,6 +115,8 @@ export class RagController {
   }
 
   @Post('sources/file')
+  @UseGuards(RagRateLimitGuard)
+  @ApiTooManyRequestsResponse({ description: 'Mais de 30 requisições por minuto; veja `Retry-After`.' })
   @ApiConsumes('multipart/form-data')
   @ApiCreatedResponse({ description: 'Fonte ingerida a partir do arquivo (campo `file`; .md, .txt, .pdf, .doc, .docx).' })
   @ApiBadRequestResponse({ description: 'Arquivo ausente ou nome inválido.' })
@@ -152,6 +159,8 @@ export class RagController {
   }
 
   @Post('search')
+  @UseGuards(RagRateLimitGuard)
+  @ApiTooManyRequestsResponse({ description: 'Mais de 30 requisições por minuto; veja `Retry-After`.' })
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ description: 'Trechos mais relevantes, do maior para o menor score.' })
   @ApiBadRequestResponse({ description: 'Pergunta ou topK inválido.' })

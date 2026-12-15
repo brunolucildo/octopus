@@ -1,13 +1,17 @@
 name: CI
 
-# Gates that need no infrastructure: lint, types, build and the unit tests with coverage floors.
-# The integration and E2E suites need Docker (Postgres, Weaviate) and still run locally
-# (`bun run test:integration`, `bun run test:e2e`; see .docs/QA.md §3).
+# Gates that need no infrastructure: lint, types, build, the unit tests, the e2e suite (in-memory
+# repositories, no Postgres/Redis) and the offline evals (they run inside the API unit tests).
+# The live evals call OpenAI and spend tokens, so they run on a schedule or by hand, never on pull
+# requests (see the `live-evals` job and .docs/QA.md).
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -18,7 +22,8 @@ permissions:
 
 jobs:
   quality:
-    name: Lint, types, build and unit tests
+    name: Lint, types, build and tests
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,6 +48,47 @@ jobs:
       - name: Build
         run: bun run build
 
-      # Same tests as `bun run test`, plus the coverage floors in each vitest config.
-      - name: Unit tests with coverage
-        run: bun run test:coverage
+      # Includes the offline guardrail evals (apps/api/evals/offline) and the live-eval harness tests.
+      - name: API unit tests
+        run: bun run --filter=api test
+
+      - name: API e2e tests
+        run: bun run --filter=api test:e2e
+
+      - name: App tests
+        run: bun run --filter=app test
+
+  live-evals:
+    name: Live evals (OpenAI)
+    # Never on pull requests: a fork must not be able to spend tokens or reach the secret.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - run: bun install --frozen-lockfile
+
+      - name: Live evals
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          EVALS_MIN_SECURITY: "95"
+          EVALS_MIN_FUNCTIONAL: "85"
+          EVALS_MAX_TOTAL_TOKENS: "500000"
+        run: bun run --filter=api evals
+
+      - name: Eval report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: apps/api/evals/reports/latest.json
+          if-no-files-found: ignore

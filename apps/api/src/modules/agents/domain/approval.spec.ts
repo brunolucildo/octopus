@@ -2,6 +2,7 @@ import { approvalFailure, interruptPendingRun, isApprovalExpired, normalizeAppro
 import { RUN_APPROVAL_TTL_MS, type Run } from './run.js';
 import { serializeForReview, serializeForStep } from './step-text.js';
 import { STEP_TEXT_MAX_LENGTH } from './run.js';
+import { EMPTY_USAGE } from './run.js';
 
 describe('approvalFailure', () => {
   it('rejeitado sem motivo', () => {
@@ -94,6 +95,9 @@ describe('interruptPendingRun', () => {
     iterations: 2,
     stopReason: null,
     requiresApproval: true,
+    usageTotal: EMPTY_USAGE,
+    guardrailEvents: [],
+    startedByUserId: null,
     steps: [
       {
         iteration: 1,
@@ -102,7 +106,8 @@ describe('interruptPendingRun', () => {
         thought: null,
         toolCalls: [],
         observations: [],
-        approval: { status: 'approved', requestedAt: at, decidedAt: at, reason: null },
+        usage: EMPTY_USAGE,
+        approval: { status: 'approved', requestedAt: at, decidedAt: at, reason: null, decidedByUserId: null },
         transitions: [],
         startedAt: at,
         durationMs: 1,
@@ -114,7 +119,8 @@ describe('interruptPendingRun', () => {
         thought: null,
         toolCalls: [],
         observations: [],
-        approval: { status: 'pending', requestedAt: at, decidedAt: null, reason: null },
+        usage: EMPTY_USAGE,
+        approval: { status: 'pending', requestedAt: at, decidedAt: null, reason: null, decidedByUserId: null },
         transitions: [{ from: 'reasoning', to: 'awaiting_approval', at }],
         startedAt: at,
         durationMs: 0,

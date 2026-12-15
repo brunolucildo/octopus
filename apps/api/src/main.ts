@@ -1,8 +1,9 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
-import { configureApp } from './app.config.js';
+import { configureApp, configureDocs } from './app.config.js';
 import { AppModule, ObserveInstrument } from './app.module.js';
+import { parseCorsOrigins } from './modules/shared/cors-origins.js';
+import { applyServerTimeouts } from './server-timeouts.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
@@ -11,21 +12,11 @@ async function bootstrap() {
 
   configureApp(app);
 
-  // Origens liberadas para o browser (apps/app em dev). Lista separada por vírgulas.
-  const corsOrigins = (process.env.CORS_ORIGINS ?? 'http://localhost:5173')
-    .split(',')
-    .map((origin) => origin.trim())
-    .filter((origin) => origin !== '');
-  app.enableCors({ origin: corsOrigins });
+  // Origens liberadas para o browser (apps/app em dev), com credenciais: a sessão vai em cookie `HttpOnly`.
+  app.enableCors({ origin: parseCorsOrigins(process.env), credentials: true });
+  configureDocs(app);
 
-  const config = new DocumentBuilder()
-    .setTitle('Multi-Agents API')
-    .setDescription('API para gerenciamento de agentes')
-    .setVersion('1.0.0')
-    .build();
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document);
-
-  await app.listen(process.env.PORT ?? 3002);
+  const server = await app.listen(process.env.PORT ?? 3002);
+  applyServerTimeouts(server);
 }
 await bootstrap();

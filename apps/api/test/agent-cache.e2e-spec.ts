@@ -4,6 +4,7 @@ import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { z } from 'zod';
 import { AppModule } from './../src/app.module.js';
+import { withTestAuth } from './support/auth.js';
 import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/agents.repository.js';
 import { MEMORIES_REPOSITORY } from './../src/modules/agents/application/ports/memories.repository.js';
 import type { ReasoningDecision, ReasoningRequest } from './../src/modules/agents/application/ports/reasoning-model.js';
@@ -63,7 +64,7 @@ describe('Cache de duas camadas dos agentes (e2e)', () => {
     l2 = new InMemoryCacheLayer(now, true, true);
     epochs = new InMemoryEpochStore();
 
-    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+    const moduleFixture: TestingModule = await withTestAuth(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(AGENTS_REPOSITORY)
       .useValue(new InMemoryAgentsRepository())
       .overrideProvider(RUNS_REPOSITORY)

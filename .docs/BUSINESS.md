@@ -24,6 +24,9 @@ O diferencial não é "mais um chat": é ter **gestão do ciclo de vida** dos ag
 | **Base de conhecimento** | Textos e arquivos (`.md`, `.txt`, `.pdf`, `.doc`, `.docx`) ingeridos em `/rag`, divididos em trechos e indexados por similaridade; os agentes com a tool `search_knowledge` liberada consultam esses trechos. Cada texto ou arquivo é uma **fonte**. Os dados ficam só no Pinecone Local (em memória): somem se o container for recriado (spec 0011). |
 | **Aprovação** | Modo por agente (`requiresApproval`, interruptor "Exigir aprovação"): o modelo propõe as tools e **nada executa** até o operador **aprovar** (roda exatamente o que foi mostrado) ou **rejeitar** (o run termina como falho, com motivo opcional). A decisão é por iteração; o run espera em `awaiting_approval` ("Aguardando aprovação") por até 24 h e expira (`approval_expired`); reiniciar a API interrompe os pendentes (`interrupted`). Vale para todas as tools e é revisão humana, não barreira de segurança (spec 0013, ADR 0012). |
 | **Cache do agente** | Memória de curto e longo prazo para não repetir chamadas caras: o mesmo input não volta ao LLM nem ao Pinecone. Tem duas camadas — **L1** (Redis, rápida, TTL curto) e **L2** (Postgres, durável) — e dois **namespaces**: `llm` (a decisão do modelo em cada iteração) e `knowledge` (a busca da tool `search_knowledge`). Só a resposta é guardada, nunca o prompt. Ingerir ou remover uma fonte invalida o `knowledge`; cada passo do run diz se a decisão veio do **provedor** ou do **cache** (`decisionSource`, selo "Decisão do cache"). Se o cache falha, o run segue normalmente (spec 0012). |
+| **Conta e sessão** | Quem usa a plataforma precisa de conta: o cadastro só vale para e-mails ou domínios da allowlist da empresa e todo o resto da API e do app exige login (spec 0014). Cada run registra quem o iniciou. |
+| **Guardrail**  | Verificação automática da **entrada** e da **saída** de um run (segredo, injeção de prompt, dados pessoais, vazamento das instruções e, opcionalmente, um modelo-juiz que confere o escopo e as restrições escritas nas instruções do agente). Pode marcar, ocultar ou **bloquear** o run (`guardrail_blocked`); o run mostra a regra e nunca o conteúdo barrado (spec 0014). |
+| **Orçamento de tokens** | Teto de tokens por chamada, por run e por cadeia de agentes, mais limites de runs por minuto e simultâneos, para evitar cobrança indevida; ao estourar, o run termina `budget_exceeded` (spec 0014). |
 | **Entrada**    | Dados, prompt ou contexto fornecido para uma execução.                                                     |
 | **Saída**      | Resultado produzido pela execução (resposta, artefatos, logs).                                             |
 | **Verificação**| Checagem de que o agente atende ao comportamento esperado (ex.: teste, validação, smoke check).            |
@@ -88,14 +91,16 @@ Estas decisões afetam modelo de dados, API e arquitetura. Não as assuma sem va
 4. **Versionamento:** versão imutável por alteração ou histórico simples? É possível "rollback"?
 5. **Verificação:** o que significa "verificar" (teste de prompt, asserções sobre saída, smoke run, health check)?
 6. **Persistência:** qual banco (Postgres/SQLite/outro)? O que é armazenado de cada execução (entrada/saída/logs completos)?
-7. **Autenticação:** uso pessoal/local sem login, ou multiusuário com autenticação? (impacta isolamento)
+7. ~~**Autenticação**~~ **Decidida (spec 0014):** multiusuário com login obrigatório, cadastro por allowlist e sessão em cookie. **Em aberto:** papéis (administrador × operador) e isolamento dos agentes por dono.
 8. **Privacidade/segredos:** como armazenar chaves de provedor e dados sensíveis das execuções?
-9. **Limites:** tamanho máximo de entrada/saída, retenção de histórico e custo por execução.
+9. **Limites:** ~~tamanho máximo de entrada/saída e custo por execução~~ **decididos (spec 0014):** entrada do run até 10 000 caracteres, instruções até 20 000, teto de tokens por chamada, run e cadeia (valores em `ARCHITECTURE.md` §2.2). **Em aberto:** retenção de histórico.
 
 ## 9. Regras de produto para o código
 
 - Nenhuma execução sem registro rastreável (quem/o quê/quando/resultado), respeitando privacidade.
-- Segredos (chaves de API, tokens) nunca são expostos ao cliente nem logados.
+- Segredos (chaves de API, tokens) nunca são expostos ao cliente nem logados, e **nenhuma resposta de agente os entrega**: segredo na saída é sempre redigido.
+- Nenhuma rota é pública, exceto cadastro e login; rota nova nasce privada.
+- Todo run tem limite de tokens e de tempo; nada roda sem teto.
 - O comportamento do agente deve ser reproduzível a partir da sua definição/versão.
 - Falhas de execução devem ser explícitas e diagnosticáveis (erro claro, sem engolir exceção).
 - Textos de interface e mensagens da API em **pt-BR** por padrão neste projeto (confirmar; ver `DEVELOPMENT.md`).

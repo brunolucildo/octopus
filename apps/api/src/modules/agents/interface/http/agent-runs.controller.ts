@@ -8,6 +8,7 @@ import {
   NotFoundException,
   Param,
   Post,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   ApiBadRequestResponse,
@@ -16,7 +17,12 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiTags,
+  ApiTooManyRequestsResponse,
+  ApiUnprocessableEntityResponse,
 } from '@nestjs/swagger';
+import { CurrentUser } from '../../../auth/interface/http/current-user.decorator.js';
+import type { AuthUser } from '../../../auth/domain/user.js';
+import { RateLimitedException } from '../../../shared/rate-limited.exception.js';
 import { ApproveRunUseCase } from '../../application/use-cases/approve-run.use-case.js';
 import { RejectRunUseCase } from '../../application/use-cases/reject-run.use-case.js';
 import { GetAgentRunUseCase } from '../../application/use-cases/get-agent-run.use-case.js';
@@ -27,7 +33,9 @@ import {
   AgentMissingDefaultPromptError,
   AgentNotFoundError,
   AgentValidationError,
+  GuardrailBlockedError,
   RunApprovalAgentInactiveError,
+  RunLimitExceededError,
   RunNotAwaitingApprovalError,
   RunNotFoundError,
 } from '../../domain/errors.js';
@@ -49,12 +57,14 @@ function toStepResponse(step: RunStep) {
     thought: step.thought,
     toolCalls: step.toolCalls,
     observations: step.observations,
+    usage: step.usage,
     approval: step.approval
       ? {
           status: step.approval.status,
           requestedAt: step.approval.requestedAt.toISOString(),
           decidedAt: step.approval.decidedAt?.toISOString() ?? null,
           reason: step.approval.reason,
+          decidedByUserId: step.approval.decidedByUserId,
         }
       : null,
     transitions: step.transitions.map((transition) => ({
@@ -85,6 +95,9 @@ function toSummaryResponse(run: RunSummary) {
     iterations: run.iterations,
     stopReason: run.stopReason,
     requiresApproval: run.requiresApproval,
+    usageTotal: run.usageTotal,
+    guardrailEvents: run.guardrailEvents,
+    startedByUserId: run.startedByUserId,
   };
 }
 
@@ -115,14 +128,20 @@ export class AgentRunsController {
   })
   @ApiNotFoundResponse({ description: 'Agente não encontrado.' })
   @ApiConflictResponse({ description: 'Agente inativo, ou agente cron sem prompt padrão cadastrado.' })
+  @ApiUnprocessableEntityResponse({
+    description:
+      'Entrada bloqueada por guardrail (`rule`: secret_in_input, prompt_injection, out_of_scope, policy_violation ou judge_unavailable). Nenhum run é criado.',
+  })
+  @ApiTooManyRequestsResponse({ description: 'Limite de runs por minuto, simultâneos ou aprovações pendentes; veja `Retry-After`.' })
   async run(
     @Param('id', { schema: agentIdParamSchema })
     id: string,
     @Body({ schema: runAgentSchema })
     body: RunAgentBody,
+    @CurrentUser() user: AuthUser,
   ) {
     try {
-      return toResponse(await this.runAgent.execute(id, body.input));
+      return toResponse(await this.runAgent.execute(id, body.input, user.id));
     } catch (error) {
       throw this.mapError(error);
     }
@@ -174,9 +193,10 @@ export class AgentRunsController {
     id: string,
     @Param('runId', { schema: runIdParamSchema })
     runId: string,
+    @CurrentUser() user: AuthUser,
   ) {
     try {
-      return toResponse(await this.approveRun.execute(id, runId));
+      return toResponse(await this.approveRun.execute(id, runId, user.id));
     } catch (error) {
       throw this.mapError(error);
     }
@@ -195,9 +215,10 @@ export class AgentRunsController {
     runId: string,
     @Body({ schema: rejectRunSchema })
     body: RejectRunBody,
+    @CurrentUser() user: AuthUser,
   ) {
     try {
-      return toResponse(await this.rejectRun.execute(id, runId, body.reason));
+      return toResponse(await this.rejectRun.execute(id, runId, body.reason, user.id));
     } catch (error) {
       throw this.mapError(error);
     }
@@ -216,6 +237,15 @@ export class AgentRunsController {
       return new ConflictException(error.message);
     }
     if (error instanceof AgentValidationError) return new BadRequestException(error.details);
+    if (error instanceof GuardrailBlockedError) {
+      return new UnprocessableEntityException({
+        statusCode: 422,
+        message: error.message,
+        rule: error.rule,
+        error: 'Unprocessable Entity',
+      });
+    }
+    if (error instanceof RunLimitExceededError) return new RateLimitedException(error.message, error.retryAfterSeconds);
     if (error instanceof Error) return error;
     return new Error('Erro interno inesperado.');
   }

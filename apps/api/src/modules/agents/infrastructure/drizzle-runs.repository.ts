@@ -30,6 +30,13 @@ function toSummary(row: AgentRunRow): RunSummary {
     iterations: row.iterations,
     stopReason: row.stopReason,
     requiresApproval: row.requiresApproval,
+    usageTotal: {
+      inputTokens: row.usageInputTokens,
+      outputTokens: row.usageOutputTokens,
+      estimated: row.usageEstimated,
+    },
+    guardrailEvents: row.guardrailEvents,
+    startedByUserId: row.startedByUserId,
   };
 }
 
@@ -40,6 +47,7 @@ function toStoredApproval(approval: RunStep['approval']): StoredApproval | null 
     requestedAt: approval.requestedAt.toISOString(),
     decidedAt: approval.decidedAt?.toISOString() ?? null,
     reason: approval.reason,
+    decidedByUserId: approval.decidedByUserId,
   };
 }
 
@@ -53,6 +61,7 @@ function toStepValues(runId: string, step: RunStep) {
     toolCalls: step.toolCalls,
     observations: step.observations,
     approval: toStoredApproval(step.approval),
+    usage: step.usage,
     transitions: step.transitions.map((transition) => ({ ...transition, at: transition.at.toISOString() })),
     startedAt: step.startedAt,
     durationMs: step.durationMs,
@@ -73,8 +82,10 @@ function toStep(row: AgentRunStepRow): RunStep {
           requestedAt: new Date(row.approval.requestedAt),
           decidedAt: row.approval.decidedAt ? new Date(row.approval.decidedAt) : null,
           reason: row.approval.reason,
+          decidedByUserId: row.approval.decidedByUserId ?? null,
         }
       : null,
+    usage: row.usage,
     transitions: row.transitions.map((transition) => ({ ...transition, at: new Date(transition.at) })),
     startedAt: row.startedAt,
     durationMs: row.durationMs,
@@ -89,11 +100,17 @@ export class DrizzleRunsRepository implements RunsRepository {
   ) {}
 
   async create(run: NewRun): Promise<Run> {
-    const { steps, ...summary } = run;
+    const { steps, usageTotal, ...summary } = run;
+    const values = {
+      ...summary,
+      usageInputTokens: usageTotal.inputTokens,
+      usageOutputTokens: usageTotal.outputTokens,
+      usageEstimated: usageTotal.estimated,
+    };
 
     // Run e passos na mesma transação: nunca fica um run sem os passos que o explicam.
     const created = await this.db.transaction(async (tx) => {
-      const [row] = await tx.insert(agentRuns).values(summary).returning();
+      const [row] = await tx.insert(agentRuns).values(values).returning();
       if (steps.length > 0) {
         await tx.insert(agentRunSteps).values(steps.map((step) => toStepValues(row.id, step)));
       }
@@ -104,13 +121,24 @@ export class DrizzleRunsRepository implements RunsRepository {
   }
 
   async update(run: Run): Promise<Run | null> {
-    const { steps, id, status, output, error, durationMs, iterations, stopReason } = run;
+    const { steps, id, status, output, error, durationMs, iterations, stopReason, usageTotal, guardrailEvents } = run;
 
     // Compare-and-set: só quem ainda encontra o run aguardando aprovação consegue gravar o desfecho.
     const updated = await this.db.transaction(async (tx) => {
       const [row] = await tx
         .update(agentRuns)
-        .set({ status, output, error, durationMs, iterations, stopReason })
+        .set({
+          status,
+          output,
+          error,
+          durationMs,
+          iterations,
+          stopReason,
+          usageInputTokens: usageTotal.inputTokens,
+          usageOutputTokens: usageTotal.outputTokens,
+          usageEstimated: usageTotal.estimated,
+          guardrailEvents,
+        })
         .where(and(eq(agentRuns.id, id), eq(agentRuns.status, 'awaiting_approval')))
         .returning();
       if (!row) return null;

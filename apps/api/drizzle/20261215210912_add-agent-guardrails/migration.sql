@@ -1,0 +1,1 @@
+ALTER TABLE "agents" ADD COLUMN "guardrails" jsonb DEFAULT '{"judge":false,"pii":"flag"}' NOT NULL;
