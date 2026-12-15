@@ -35,6 +35,8 @@ function makeRun(overrides: Partial<Run> = {}): Run {
     iterations: 1,
     stopReason: "goal_achieved",
     requiresApproval: false,
+    usageTotal: { inputTokens: 0, outputTokens: 0, estimated: false },
+    guardrailEvents: [],
     ...overrides,
   };
 }

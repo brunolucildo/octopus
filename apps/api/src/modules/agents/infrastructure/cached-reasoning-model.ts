@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { containsSecret } from '../domain/run-failure.js';
 import type { TwoLayerCache } from '../../cache/application/ports/two-layer-cache.js';
 import type {
   ReasoningDecision,
@@ -26,6 +27,11 @@ function readStoredDecision(stored: unknown): ReasoningDecision | null {
     thought: decision.thought,
     toolCalls: decision.toolCalls.map((call) => ({ id: call.id, toolId: call.toolId, input: call.input })),
   };
+}
+
+function decisionHasSecret(decision: ReasoningDecision): boolean {
+  if (decision.type === 'final_answer') return containsSecret(decision.text);
+  return containsSecret(`${decision.thought ?? ''} ${JSON.stringify(decision.toolCalls)}`);
 }
 
 /** Tudo o que muda a resposta do modelo. Tools entram pelo contrato (id, descrição, schema de entrada). */
@@ -73,6 +79,8 @@ export class CachedReasoningModel implements ReasoningModel {
       ownerAgentId: request.agent.id,
       signal: request.signal,
       validate: readStoredDecision,
+      // Resposta com segredo é entregue (e redigida pelo loop), mas nunca fica em L1 nem em L2 (spec 0014, R30).
+      shouldStore: (decision) => !decisionHasSecret(decision),
       compute: () => this.origin.reason(request),
     });
     return result.source === 'origin' ? result.value : { ...result.value, source: 'cache' };

@@ -21,7 +21,7 @@ export class RejectRunUseCase {
   ) {}
 
   /** Rejeita a proposta: nenhuma tool executa e o run termina `failed`/`rejected`. Vale também com o agente inativo. */
-  async execute(agentId: string, runId: string, reason?: string): Promise<Run> {
+  async execute(agentId: string, runId: string, reason?: string, userId: string | null = null): Promise<Run> {
     const agent = await this.agentsRepository.findById(agentId);
     if (!agent) throw new AgentNotFoundError(agentId);
     const run = await this.runsRepository.findById(agentId, runId);
@@ -39,6 +39,7 @@ export class RejectRunUseCase {
       type: 'denied',
       denial: 'rejected',
       reason: normalizeApprovalReason(reason),
+      decidedBy: userId,
     });
   }
 }

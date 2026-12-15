@@ -16,17 +16,28 @@ export type ReasoningRequest = {
   tools: readonly AgentTool[];
   /** Quando presente, o modelo é obrigado a pedir esta tool nesta iteração (não pode responder direto). */
   forcedToolId?: string;
+  /** Teto de tokens de saída da chamada (spec 0014, R13). */
+  maxOutputTokens: number;
   /** Aborta a chamada ao provedor quando o tempo limite estoura. */
   signal: AbortSignal;
 };
+
+/** Tokens que o provedor reportou; `null` no campo que ele não informou (vale a estimativa do loop). */
+export type ReportedUsage = { inputTokens: number | null; outputTokens: number | null };
 
 /**
  * Decisão do modelo numa iteração: responder ou pedir tools. `source` ausente equivale a `provider`; só o
  * decorator de cache preenche, com `cache` quando este run não chamou o provedor.
  */
 export type ReasoningDecision =
-  | { type: 'final_answer'; text: string; source?: DecisionSource }
-  | { type: 'tool_calls'; thought: string | null; toolCalls: readonly ToolCallRequest[]; source?: DecisionSource };
+  | { type: 'final_answer'; text: string; source?: DecisionSource; usage?: ReportedUsage }
+  | {
+      type: 'tool_calls';
+      thought: string | null;
+      toolCalls: readonly ToolCallRequest[];
+      source?: DecisionSource;
+      usage?: ReportedUsage;
+    };
 
 /**
  * Fase Raciocinar: **uma** chamada ao modelo. Quem executa as tools e decide continuar ou parar é o loop,

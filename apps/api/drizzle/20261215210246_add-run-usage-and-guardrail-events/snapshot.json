@@ -1,0 +1,260 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ba9cb9fb-3859-4d0d-b0d8-44a46ac0ba5e",
+  "prevIds": [
+    "efeedb2b-ad8d-4276-b54b-a7d8b3492a04"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_run_steps",
+        "usage"
+      ],
+      "writes": [
+        "s|col|public.agent_run_steps.usage",
+        "n|col|public.agent_run_steps.usage",
+        "e|col|public.agent_run_steps.usage"
+      ],
+      "reads": [
+        "n|tbl|public.agent_run_steps",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "started_by_user_id"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.started_by_user_id",
+        "n|col|public.agent_runs.started_by_user_id",
+        "e|col|public.agent_runs.started_by_user_id"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "usage_input_tokens"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.usage_input_tokens",
+        "n|col|public.agent_runs.usage_input_tokens",
+        "e|col|public.agent_runs.usage_input_tokens"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "usage_output_tokens"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.usage_output_tokens",
+        "n|col|public.agent_runs.usage_output_tokens",
+        "e|col|public.agent_runs.usage_output_tokens"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "usage_estimated"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.usage_estimated",
+        "n|col|public.agent_runs.usage_estimated",
+        "e|col|public.agent_runs.usage_estimated"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "guardrail_events"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.guardrail_events",
+        "n|col|public.agent_runs.guardrail_events",
+        "e|col|public.agent_runs.guardrail_events"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_runs"
+      ],
+      "writes": [
+        "s|fk|public.agent_runs.agent_runs_started_by_user_id_users_id_fkey",
+        "n|fk|public.agent_runs.agent_runs_started_by_user_id_users_id_fkey",
+        "e|fk|public.agent_runs.agent_runs_started_by_user_id_users_id_fkey",
+        "n|con|public.agent_runs.agent_runs_started_by_user_id_users_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|tbl|public.users",
+        "n|sch|public",
+        "n|col|public.agent_runs.started_by_user_id",
+        "n|col|public.users.id",
+        "e|uniqueness|public.users.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "usage",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'{\"inputTokens\":0,\"outputTokens\":0,\"estimated\":false}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "started_by_user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "usage_input_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "usage_output_tokens",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "usage_estimated",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "guardrail_events",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'[]'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "agent_runs_started_by_user_id_users_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "started_by_user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "users",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

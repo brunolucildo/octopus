@@ -60,13 +60,19 @@ import {
   DEFAULT_AGENT_TEMPERATURE,
   EXECUTION_MODE_HINT,
   EXECUTION_MODE_LABEL,
+  JUDGE_HINT,
+  JUDGE_LABEL,
   MAX_AGENT_TEMPERATURE,
   MIN_AGENT_TEMPERATURE,
+  PII_MODES,
+  PII_MODE_HINT,
+  PII_MODE_LABEL,
   REQUIRES_APPROVAL_HINT,
   REQUIRES_APPROVAL_LABEL,
   type Agent,
   type AgentStatus,
   type ExecutionMode,
+  type PiiMode,
 } from "../types";
 
 export type FormMode = "create" | "edit";
@@ -203,6 +209,8 @@ const FIELD_ID: Record<FormField, string> = {
   defaultPrompt: "agent-default-prompt",
   allowedTools: "agent-allowed-tools",
   requiresApproval: "agent-requires-approval",
+  judge: "agent-guardrail-judge",
+  pii: "agent-guardrail-pii",
 };
 
 function AgentForm({
@@ -493,6 +501,32 @@ function AgentForm({
                 </p>
               )}
             </div>
+
+            <div className="grid gap-1.5">
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor={FIELD_ID.judge}>{JUDGE_LABEL}</Label>
+                <Switch
+                  id={FIELD_ID.judge}
+                  checked={values.judge}
+                  onCheckedChange={(checked) => update("judge", checked)}
+                  disabled={isPending}
+                  aria-describedby={`${FIELD_ID.judge}-hint`}
+                />
+              </div>
+              <p id={`${FIELD_ID.judge}-hint`} className="text-xs text-muted-foreground">
+                {JUDGE_HINT}
+              </p>
+            </div>
+
+            <ChoiceGroup<PiiMode>
+              field="pii"
+              legend="Dados pessoais na saída"
+              hint={PII_MODE_HINT}
+              value={values.pii}
+              onChange={(value) => update("pii", value)}
+              disabled={isPending}
+              options={PII_MODES.map((mode) => ({ value: mode, label: PII_MODE_LABEL[mode] }))}
+            />
 
             <ChoiceGroup<AgentStatus>
               field="status"

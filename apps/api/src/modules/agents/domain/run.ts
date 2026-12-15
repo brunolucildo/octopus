@@ -7,7 +7,8 @@ export type RunStatus = (typeof RUN_STATUSES)[number];
 
 /**
  * Por que o loop terminou. `completed` ⇔ `goal_achieved`; o run aguardando aprovação ainda não tem motivo (`null`).
- * `rejected`, `approval_expired` e `interrupted` vêm do modo de aprovação (spec 0013).
+ * `rejected`, `approval_expired` e `interrupted` vêm do modo de aprovação (spec 0013); `guardrail_blocked` e
+ * `budget_exceeded` vêm da segurança de agentes (spec 0014).
  */
 export const STOP_REASONS = [
   'goal_achieved',
@@ -17,6 +18,8 @@ export const STOP_REASONS = [
   'rejected',
   'approval_expired',
   'interrupted',
+  'guardrail_blocked',
+  'budget_exceeded',
 ] as const;
 export type StopReason = (typeof STOP_REASONS)[number];
 
@@ -28,7 +31,10 @@ export type StepDecision = (typeof STEP_DECISIONS)[number];
 export const DECISION_SOURCES = ['provider', 'cache'] as const;
 export type DecisionSource = (typeof DECISION_SOURCES)[number];
 
-/** Limites do run (specs 0003 e 0008): entrada, tempo de execução, tamanho do histórico devolvido e loop. */
+/**
+ * Limites do run (specs 0003 e 0008): entrada, tempo de execução, tamanho do histórico devolvido e loop.
+ * `RUN_TIMEOUT_MS` é o valor padrão; o efetivo vem de `loadRunLimits` (variável `RUN_TIMEOUT_MS`, spec 0014).
+ */
 export const RUN_INPUT_MAX_LENGTH = 10_000;
 export const RUN_TIMEOUT_MS = 60_000;
 export const RUN_LIST_LIMIT = 50;
@@ -42,6 +48,55 @@ export const RUN_CHAIN_MAX_DEPTH = 5;
 /** Modo de aprovação (spec 0013): prazo para o operador decidir e tamanho máximo do motivo da rejeição. */
 export const RUN_APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
 export const APPROVAL_REASON_MAX_LENGTH = 500;
+
+/** Tokens gastos (ou estimados, quando o provedor não informa) por um passo ou pelo run inteiro (spec 0014, R16). */
+export type TokenUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  /** `true` quando algum valor é estimativa (o provedor não reportou o uso). */
+  estimated: boolean;
+};
+
+export const EMPTY_USAGE: TokenUsage = { inputTokens: 0, outputTokens: 0, estimated: false };
+
+export function addUsage(a: TokenUsage, b: TokenUsage): TokenUsage {
+  return {
+    inputTokens: a.inputTokens + b.inputTokens,
+    outputTokens: a.outputTokens + b.outputTokens,
+    estimated: a.estimated || b.estimated,
+  };
+}
+
+export function totalTokens(usage: TokenUsage): number {
+  return usage.inputTokens + usage.outputTokens;
+}
+
+/** Guardrails (spec 0014): em que fase atuaram, qual regra e o que fizeram. Nunca carrega o conteúdo. */
+export const GUARDRAIL_PHASES = ['input', 'output', 'observation'] as const;
+export type GuardrailPhase = (typeof GUARDRAIL_PHASES)[number];
+
+export const GUARDRAIL_ACTIONS = ['blocked', 'redacted', 'flagged'] as const;
+export type GuardrailAction = (typeof GUARDRAIL_ACTIONS)[number];
+
+export const GUARDRAIL_RULES = [
+  'secret_in_input',
+  'prompt_injection',
+  'out_of_scope',
+  'policy_violation',
+  'judge_unavailable',
+  'secret_in_output',
+  'pii',
+  'instructions_leak',
+] as const;
+export type GuardrailRule = (typeof GUARDRAIL_RULES)[number];
+
+export type GuardrailEvent = {
+  phase: GuardrailPhase;
+  rule: GuardrailRule;
+  action: GuardrailAction;
+  /** `null` na fase de entrada (acontece antes da primeira iteração). */
+  iteration: number | null;
+};
 
 /** Estado atual do loop; as transições válidas ficam em `agent-loop-state.ts`. */
 export const LOOP_STATES = [
@@ -95,6 +150,8 @@ export type StepApproval = {
   decidedAt: Date | null;
   /** Motivo informado ao rejeitar (já redigido e cortado). */
   reason: string | null;
+  /** Usuário que aprovou ou rejeitou; `null` enquanto `pending` e nas decisões do sistema (expirou, interrompido). */
+  decidedByUserId: string | null;
 };
 
 /** Registro de uma iteração do loop. */
@@ -108,6 +165,8 @@ export type RunStep = {
   observations: StepObservation[];
   /** `null` quando o passo não exigiu aprovação. */
   approval: StepApproval | null;
+  /** Tokens da chamada ao modelo deste passo; zero quando a decisão veio do cache. */
+  usage: TokenUsage;
   transitions: LoopTransition[];
   startedAt: Date;
   durationMs: number;
@@ -136,6 +195,12 @@ export type RunSummary = {
   stopReason: StopReason | null;
   /** O agente exigia aprovação quando o run começou (snapshot; spec 0013). */
   requiresApproval: boolean;
+  /** Soma dos tokens do run, incluindo as chamadas do juiz (spec 0014). */
+  usageTotal: TokenUsage;
+  /** O que os guardrails fizeram neste run, sem conteúdo. */
+  guardrailEvents: GuardrailEvent[];
+  /** Usuário que iniciou o run manual; o encadeado herda o da cadeia. `null` em run anterior à autenticação. */
+  startedByUserId: string | null;
 };
 
 export type Run = RunSummary & {

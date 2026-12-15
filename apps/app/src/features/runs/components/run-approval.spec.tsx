@@ -36,11 +36,13 @@ const pendingStep: RunStep = {
     { id: "c2", toolId: "run_command", input: '{"command":"ls"}' },
   ],
   observations: [],
+  usage: { inputTokens: 0, outputTokens: 0, estimated: false },
   approval: {
     status: "pending",
     requestedAt: "2026-12-10T10:00:01.000Z",
     decidedAt: null,
     reason: null,
+    decidedByUserId: null,
   },
   transitions: [
     { from: "idle", to: "perceiving", at: "2026-12-10T10:00:00.000Z" },
@@ -68,6 +70,8 @@ const pendingRun: Run = {
   iterations: 1,
   stopReason: null,
   requiresApproval: true,
+  usageTotal: { inputTokens: 0, outputTokens: 0, estimated: false },
+  guardrailEvents: [],
 };
 
 const TOOLS = [
@@ -148,6 +152,7 @@ function completedDetail(): RunDetail {
           requestedAt: "2026-12-10T10:00:01.000Z",
           decidedAt: "2026-12-10T10:00:05.000Z",
           reason: null,
+          decidedByUserId: null,
         },
       },
     ],
@@ -384,6 +389,7 @@ describe("RunAgentCard — run que pausa para aprovação", () => {
     defaultPrompt: null,
     allowedTools: ["get_temperature"],
     requiresApproval: true,
+    guardrails: { judge: false, pii: "flag" },
     trigger: null,
     status: "active",
     createdAt: "2026-12-10T10:00:00.000Z",

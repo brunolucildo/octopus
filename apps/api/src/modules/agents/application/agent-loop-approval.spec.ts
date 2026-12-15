@@ -7,14 +7,16 @@ import { AgentLoop } from './agent-loop.js';
 import type { AgentTool } from './ports/agent-tool.js';
 import type { ApprovalDecision, ApprovalGate, ApprovalProposal } from './ports/approval-gate.js';
 import type { ReasoningDecision } from './ports/reasoning-model.js';
+import { testGuardrails, testLimits } from '../../../../test/support/agents-fixtures.js';
 
-const agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode'> = {
+const agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode' | 'guardrails'> = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Clima',
   instructions: 'Responda sobre o clima.',
   model: 'gpt-4.1-mini',
   temperature: 0.5,
   executionMode: 'loop',
+  guardrails: { judge: false, pii: 'flag' },
 };
 
 const RUN_ID = '00000000-0000-4000-8000-0000000000aa';
@@ -64,7 +66,7 @@ const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setup(steps: Parameters<typeof scriptedModel>[0], tools: AgentTool[]) {
   const model = scriptedModel(steps);
-  const loop = new AgentLoop(model);
+  const loop = new AgentLoop(model, testGuardrails(), testLimits());
   const trace = new RunTrace('Quanto faz em São Paulo?');
   const { gate, proposals, decide } = manualGate();
   const signal = new AbortController().signal;

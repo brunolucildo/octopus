@@ -19,6 +19,7 @@ function makeStep(overrides: Partial<RunStep> & Pick<RunStep, "iteration">): Run
   return {
     decision: "final_answer",
     decisionSource: "provider",
+    usage: { inputTokens: 0, outputTokens: 0, estimated: false },
     thought: null,
     toolCalls: [],
     observations: [],
@@ -77,6 +78,8 @@ function makeRun(overrides: Partial<Run> = {}): Run {
     iterations: 2,
     stopReason: "goal_achieved",
     requiresApproval: false,
+    usageTotal: { inputTokens: 0, outputTokens: 0, estimated: false },
+    guardrailEvents: [],
     ...overrides,
   };
 }
@@ -596,5 +599,70 @@ describe("RunStepsSheet — painel de passos", () => {
     const output = screen.getByLabelText("Saída");
     expect(output.querySelector("h1")).toHaveTextContent("Resumo");
     expect(output.querySelector("code")).toHaveTextContent("bun install");
+  });
+});
+
+describe("guardrails e uso de tokens (spec 0014)", () => {
+  it("traduz os novos motivos de parada", () => {
+    expect(labelOf(STOP_REASON_LABEL, "guardrail_blocked")).toBe("Bloqueado por guardrail");
+    expect(labelOf(STOP_REASON_LABEL, "budget_exceeded")).toBe("Orçamento de tokens excedido");
+  });
+
+  it("run de API antiga, sem uso nem eventos, continua válido", () => {
+    const parsed = runStepSchema.parse({
+      iteration: 1,
+      decision: "final_answer",
+      thought: null,
+      toolCalls: [],
+      observations: [],
+      transitions: [],
+      startedAt: "2026-12-10T10:00:00.000Z",
+      durationMs: 1,
+    });
+    expect(parsed.usage).toEqual({ inputTokens: 0, outputTokens: 0, estimated: false });
+  });
+
+  it("run bloqueado mostra o selo com a regra e a lista de eventos, sem conteúdo", async () => {
+    const blocked = makeRun({
+      status: "failed",
+      iterations: 0,
+      output: null,
+      error: "Saída bloqueada por política de segurança (instructions_leak).",
+      stopReason: "guardrail_blocked",
+      guardrailEvents: [
+        { phase: "output", rule: "instructions_leak", action: "blocked", iteration: 1 },
+      ],
+    });
+    installApi({ runs: [blocked] });
+    const user = renderList();
+
+    const dialog = await openSteps(user);
+
+    expect(within(dialog).getByText("Bloqueado por guardrail: Vazamento das instruções")).toBeInTheDocument();
+    const events = within(dialog).getByRole("region", { name: "Eventos de guardrail" });
+    expect(within(events).getByText("Bloqueado")).toBeInTheDocument();
+    expect(within(events).getByText(/Saída \(iteração 1\)/)).toBeInTheDocument();
+  });
+
+  it("mostra o total de tokens no cabeçalho e, por passo, com ~ quando estimado", async () => {
+    const run = makeRun({ usageTotal: { inputTokens: 1000, outputTokens: 234, estimated: true } });
+    const step = makeStep({
+      iteration: 1,
+      usage: { inputTokens: 1000, outputTokens: 234, estimated: true },
+    });
+    installApi({ runs: [run], details: { [run.id]: detailOf(run, [step]) } });
+    const user = renderList();
+
+    const dialog = await openSteps(user);
+
+    expect(within(dialog).getAllByText(/~1\.234 tokens/).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("run sem uso registrado mostra traço", async () => {
+    installApi({ runs: [makeRun({ iterations: 0 })] });
+    const user = renderList();
+    const dialog = await openSteps(user);
+    const item = within(dialog).getByText("Tokens").parentElement;
+    expect(item).toHaveTextContent("—");
   });
 });

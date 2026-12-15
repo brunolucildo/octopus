@@ -48,6 +48,37 @@ export function approvalNoEffectReason(agent: {
   return null;
 }
 
+/** Dados pessoais na saída: ignora, marca no run, troca por [PII] ou bloqueia o run (spec 0014). */
+export const PII_MODES = ["off", "flag", "redact", "block"] as const;
+export const piiModeSchema = z.enum(PII_MODES);
+export type PiiMode = z.infer<typeof piiModeSchema>;
+export const DEFAULT_PII_MODE: PiiMode = "flag";
+
+export const PII_MODE_LABEL: Record<PiiMode, string> = {
+  off: "Ignorar",
+  flag: "Marcar no run",
+  redact: "Ocultar na saída",
+  block: "Bloquear o run",
+};
+
+export const PII_MODE_HINT =
+  "Vale para CPF, CNPJ, cartão, e-mail e telefone que aparecerem na resposta. Marcar registra o evento sem alterar o texto; ocultar troca por [PII]; bloquear encerra o run sem entregar a saída.";
+
+/** Com `true`, cada run faz uma checagem extra por um modelo-juiz, na entrada e na saída (spec 0014). */
+export const DEFAULT_JUDGE_ENABLED = false;
+export const JUDGE_LABEL = "Verificação por modelo-juiz";
+export const JUDGE_HINT =
+  "Um segundo modelo confere a entrada e a saída contra as instruções do agente (escopo, o que nunca dizer). Cada run gasta tokens a mais, até duas chamadas curtas; se a verificação falhar, o run é bloqueado.";
+
+/** Mesmo limite da API para as instruções (a API continua sendo a fonte de verdade). */
+export const INSTRUCTIONS_MAX_LENGTH = 20_000;
+
+export const agentGuardrailsSchema = z.object({
+  judge: z.boolean().default(DEFAULT_JUDGE_ENABLED),
+  pii: piiModeSchema.default(DEFAULT_PII_MODE),
+});
+export type AgentGuardrails = z.infer<typeof agentGuardrailsSchema>;
+
 export const triggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("webhook"), config: z.object({ endpoint: z.string() }) }),
   z.object({ type: z.literal("cron"), config: z.object({ schedule: z.string() }) }),
@@ -65,6 +96,8 @@ export const agentSchema = z.object({
   defaultPrompt: z.string().nullable(),
   allowedTools: z.array(z.string()),
   requiresApproval: z.boolean(),
+  // API antiga não manda o campo: cai nos padrões.
+  guardrails: agentGuardrailsSchema.default({ judge: DEFAULT_JUDGE_ENABLED, pii: DEFAULT_PII_MODE }),
   trigger: triggerSchema.nullable(),
   status: z.enum(["active", "inactive"]),
   createdAt: z.string(),
@@ -85,6 +118,7 @@ export type CreateAgentPayload = {
   defaultPrompt?: string;
   allowedTools?: string[];
   requiresApproval?: boolean;
+  guardrails?: Partial<AgentGuardrails>;
   trigger?: AgentTrigger;
   status: AgentStatus;
 };
@@ -99,6 +133,7 @@ export type UpdateAgentPayload = {
   defaultPrompt?: string | null;
   allowedTools?: string[];
   requiresApproval?: boolean;
+  guardrails?: Partial<AgentGuardrails>;
   trigger?: AgentTrigger | null;
   status?: AgentStatus;
 };

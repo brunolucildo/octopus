@@ -1,15 +1,21 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type { Agent } from '../domain/agent.js';
+import { outputBlockedMessage, wrapExternalContent } from '../domain/guardrails/messages.js';
 import { formatMemoryBlock, formatNotesBlock, RunNotes, type Memory } from '../domain/memory.js';
 import { describeRunFailure } from '../domain/run-failure.js';
+import { RUN_LIMITS, estimateTokens, type RunLimits } from '../domain/run-limits.js';
 import type { RunTrace } from '../domain/run-trace.js';
 import {
+  EMPTY_USAGE,
   MAX_RUN_ITERATIONS,
   MAX_TOOL_CALLS_PER_ITERATION,
   STEP_TEXT_MAX_LENGTH,
+  totalTokens,
   type StepObservation,
+  type TokenUsage,
   type ToolCallRequest,
 } from '../domain/run.js';
+import { GuardrailService, type GuardrailContext } from './guardrail-service.js';
 import { describeToolFailure, sanitizeStepText, serializeForReview, serializeForStep } from '../domain/step-text.js';
 import type { AgentTool, AgentToolContext } from './ports/agent-tool.js';
 import type { ApprovalGate } from './ports/approval-gate.js';
@@ -17,7 +23,9 @@ import { REASONING_MODEL } from './ports/reasoning-model.js';
 import type { LoopMessage, ReasoningDecision, ReasoningModel } from './ports/reasoning-model.js';
 
 export type AgentLoopRequest = {
-  agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode'>;
+  agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode' | 'guardrails'>;
+  /** Usuário dono do run, para os logs dos guardrails; `null` sem autenticação (testes, cron). */
+  userId?: string | null;
   /** Guarda objetivo, estado atual, transições e passos; o loop só avança por ele. */
   trace: RunTrace;
   /** Id do run, para as tools de memória correlacionarem a escrita (o run só é gravado ao final). */
@@ -48,9 +56,14 @@ export class AgentLoop {
   constructor(
     @Inject(REASONING_MODEL)
     private readonly model: ReasoningModel,
+    private readonly guardrails: GuardrailService,
+    @Inject(RUN_LIMITS)
+    private readonly limits: RunLimits,
   ) {}
 
-  async run({ agent, trace, runId, memories, tools, signal, approvalGate }: AgentLoopRequest): Promise<void> {
+  async run({ agent, trace, runId, memories, tools, signal, approvalGate, userId = null }: AgentLoopRequest): Promise<void> {
+    const guardrailContext: GuardrailContext = { runId, agentId: agent.id, userId };
+    let memoryInspected = false;
     // Memória soft: as notas vivem só neste run e são descartadas com ele (spec 0010).
     const notes = new RunNotes();
     const toolContext: AgentToolContext = { signal, agentId: agent.id, runId, notes };
@@ -60,7 +73,20 @@ export class AgentLoop {
     while (!trace.isTerminal) {
       // Perceber: o contexto da iteração é o objetivo, a memória, as notas e o que já foi decidido e observado.
       trace.startIteration();
+      if (!memoryInspected && memoryBlock !== null) {
+        // Memória injetada é conteúdo de fora: só marca, não bloqueia (spec 0014, R29).
+        const flagged = this.guardrails.inspectExternal(memoryBlock, guardrailContext, trace.iterations);
+        if (flagged !== null) trace.recordGuardrailEvent(flagged);
+      }
+      memoryInspected = true;
       const messages = this.perceive(trace.goal, memoryBlock, notes, history);
+
+      // Teto de contexto (R14): estimado antes de gastar; acima dele o provedor nem é chamado.
+      const contextTokens = this.estimateContextTokens(agent.instructions, messages);
+      if (contextTokens > this.limits.maxInputTokens) {
+        trace.fail('budget_exceeded', 'O contexto do run excede o limite de tokens.');
+        return;
+      }
 
       // Raciocinar: uma chamada ao modelo.
       trace.moveTo('reasoning');
@@ -70,13 +96,21 @@ export class AgentLoop {
         messages,
         tools,
         signal,
+        maxOutputTokens: this.limits.maxOutputTokens,
         ...(forcedToolId !== undefined ? { forcedToolId } : {}),
       });
       if (decision === null || trace.isTerminal) return;
       trace.recordDecisionSource(decision.source ?? 'provider');
 
+      // Orçamento total (R15): conferido logo depois de cada chamada; ao estourar não há nova chamada.
+      trace.recordUsage(this.usageOf(decision, contextTokens));
+      if (totalTokens(trace.usageTotal) > this.limits.maxTotalTokens) {
+        trace.fail('budget_exceeded', 'O run excedeu o orçamento de tokens.');
+        return;
+      }
+
       if (decision.type === 'final_answer') {
-        trace.complete(decision.text);
+        await this.finish(agent, decision.text, trace, guardrailContext, signal);
         return;
       }
 
@@ -105,11 +139,13 @@ export class AgentLoop {
         { role: 'assistant', text: decision.thought, toolCalls: decision.toolCalls },
         {
           role: 'tool',
-          results: observations.map(({ toolCallId, toolId, content }) => ({
-            toolCallId,
-            toolId,
-            content: sanitizeStepText(content),
-          })),
+          results: observations.map(({ toolCallId, toolId, content }) => {
+            const safe = sanitizeStepText(content);
+            const flagged = this.guardrails.inspectExternal(safe, guardrailContext, trace.iterations);
+            if (flagged !== null) trace.recordGuardrailEvent(flagged);
+            // Resultado de tool é conteúdo de fora: o modelo o recebe rotulado como dado (R29).
+            return { toolCallId, toolId, content: wrapExternalContent(toolId, safe) };
+          }),
         },
       );
 
@@ -119,6 +155,51 @@ export class AgentLoop {
         return;
       }
     }
+  }
+
+  /** Resposta final: passa pelos guardrails de saída; se algum bloqueia, o run falha sem gravar a saída. */
+  private async finish(
+    agent: AgentLoopRequest['agent'],
+    output: string,
+    trace: RunTrace,
+    context: GuardrailContext,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const check = await this.guardrails.checkOutput(agent, output, context, trace.iterations);
+    if (trace.isTerminal || signal.aborted) return;
+    for (const event of check.events) trace.recordGuardrailEvent(event);
+    trace.addExtraUsage(check.usage);
+
+    if (totalTokens(trace.usageTotal) > this.limits.maxTotalTokens) {
+      trace.fail('budget_exceeded', 'O run excedeu o orçamento de tokens.');
+      return;
+    }
+    if (check.blockedRule !== null) {
+      trace.fail('guardrail_blocked', outputBlockedMessage(check.blockedRule));
+      return;
+    }
+    trace.complete(check.text);
+  }
+
+  /** Estimativa conservadora do contexto enviado ao modelo: instruções, objetivo, memória, notas e histórico. */
+  private estimateContextTokens(instructions: string, messages: readonly LoopMessage[]): number {
+    return estimateTokens(instructions + JSON.stringify(messages));
+  }
+
+  /** Tokens da chamada: os reportados pelo provedor; sem eles, a estimativa (marcada); cache não gasta nada. */
+  private usageOf(decision: ReasoningDecision, contextTokens: number): TokenUsage {
+    if (decision.source === 'cache') return EMPTY_USAGE;
+    const reported = decision.usage;
+    if (reported?.inputTokens != null && reported.outputTokens != null) {
+      return { inputTokens: reported.inputTokens, outputTokens: reported.outputTokens, estimated: false };
+    }
+    const produced =
+      decision.type === 'final_answer' ? decision.text : `${decision.thought ?? ''}${JSON.stringify(decision.toolCalls)}`;
+    return {
+      inputTokens: reported?.inputTokens ?? contextTokens,
+      outputTokens: reported?.outputTokens ?? estimateTokens(produced),
+      estimated: true,
+    };
   }
 
   /**
@@ -207,11 +288,11 @@ export class AgentLoop {
     });
     if (trace.isTerminal) return null;
     if (outcome.type === 'denied') {
-      trace.deny(outcome.denial, outcome.reason);
+      trace.deny(outcome.denial, outcome.reason, outcome.decidedBy ?? null);
       return null;
     }
 
-    trace.approve();
+    trace.approve(outcome.decidedBy ?? null);
     const executed: StepObservation[] = [];
     for (const call of ready) {
       if (trace.isTerminal || context.signal.aborted) break;

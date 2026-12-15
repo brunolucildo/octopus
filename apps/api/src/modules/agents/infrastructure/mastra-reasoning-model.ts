@@ -4,6 +4,7 @@ import { createTool } from '@mastra/core/tools';
 import { Injectable } from '@nestjs/common';
 import { MissingProviderKeyError } from '../domain/errors.js';
 import { redactSecrets } from '../domain/run-failure.js';
+import { readReportedUsage } from './mastra-usage.js';
 import type {
   LoopMessage,
   ReasoningDecision,
@@ -55,7 +56,7 @@ function toCoreMessages(messages: readonly LoopMessage[]): CoreMessage[] {
  */
 @Injectable()
 export class MastraReasoningModel implements ReasoningModel {
-  async reason({ agent, messages, tools, signal, forcedToolId }: ReasoningRequest): Promise<ReasoningDecision> {
+  async reason({ agent, messages, tools, signal, forcedToolId, maxOutputTokens }: ReasoningRequest): Promise<ReasoningDecision> {
     const apiKey = process.env.OPENAI_API_KEY?.trim();
     if (!apiKey) throw new MissingProviderKeyError();
 
@@ -76,7 +77,7 @@ export class MastraReasoningModel implements ReasoningModel {
       const result = await mastraAgent.generate(toCoreMessages(messages), {
         maxSteps: 1,
         ...(forcedToolId !== undefined ? { toolChoice: { type: 'tool' as const, toolName: forcedToolId } } : {}),
-        modelSettings: { temperature: agent.temperature },
+        modelSettings: { temperature: agent.temperature, maxOutputTokens },
         abortSignal: signal,
       });
 
@@ -86,9 +87,14 @@ export class MastraReasoningModel implements ReasoningModel {
         input: call.payload.args,
       }));
       if (toolCalls.length > 0) {
-        return { type: 'tool_calls', thought: result.text.trim() === '' ? null : result.text, toolCalls };
+        return {
+          type: 'tool_calls',
+          thought: result.text.trim() === '' ? null : result.text,
+          toolCalls,
+          usage: readReportedUsage(result),
+        };
       }
-      return { type: 'final_answer', text: result.text };
+      return { type: 'final_answer', text: result.text, usage: readReportedUsage(result) };
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       throw new Error(redactSecrets(message, [apiKey]));

@@ -19,6 +19,7 @@ function request(overrides: Partial<ReasoningRequest> = {}): ReasoningRequest {
     agent: { id: 'agent-1', name: 'Agente', instructions: 'Seja breve.', model: 'gpt-4.1-mini', temperature: 0.2 },
     messages: [{ role: 'user', content: 'Qual o prazo de garantia?' }],
     tools: [tool('search_knowledge'), tool('ask_openai')],
+    maxOutputTokens: 4096,
     signal: new AbortController().signal,
     ...overrides,
   };
@@ -46,6 +47,18 @@ function setup(env: Record<string, string> = {}) {
 }
 
 describe('CachedReasoningModel', () => {
+  it('resposta com segredo do servidor ou chave de API não é gravada no cache (spec 0014, R30)', async () => {
+    const { model, origin, l1, l2 } = setup();
+    origin.reason.mockResolvedValue({ type: 'final_answer', text: 'A chave é sk-proj-FAKEFAKEFAKEFAKEFAKEFAKE000000.' });
+
+    await model.reason(request());
+    await model.reason(request());
+
+    expect(origin.reason).toHaveBeenCalledTimes(2);
+    expect(l1.entries.size).toBe(0);
+    expect(l2.entries.size).toBe(0);
+  });
+
   it('a primeira chamada vai ao provedor e a segunda, idêntica, vem do cache marcada como cache', async () => {
     const { model, origin } = setup();
 

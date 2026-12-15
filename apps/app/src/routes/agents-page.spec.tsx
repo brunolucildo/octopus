@@ -20,6 +20,7 @@ const suporte: Agent = {
   defaultPrompt: null,
   allowedTools: [],
   requiresApproval: false,
+  guardrails: { judge: false, pii: "flag" },
   trigger: { type: "webhook", config: { endpoint: "https://exemplo.test/hook" } },
   status: "active",
   createdAt: "2026-12-01T10:00:00.000Z",
@@ -37,6 +38,7 @@ const resumo: Agent = {
   defaultPrompt: null,
   allowedTools: [],
   requiresApproval: false,
+  guardrails: { judge: false, pii: "flag" },
   trigger: null,
   status: "inactive",
   createdAt: "2026-12-02T10:00:00.000Z",
@@ -108,6 +110,7 @@ function installFakeApi(
         defaultPrompt: input.defaultPrompt ?? null,
         allowedTools: input.allowedTools ?? [],
         requiresApproval: input.requiresApproval ?? false,
+        guardrails: { judge: input.guardrails?.judge ?? false, pii: input.guardrails?.pii ?? "flag" },
         trigger: input.trigger ?? null,
         status: input.status ?? "active",
         createdAt: "2026-12-09T20:00:00.000Z",
@@ -155,6 +158,8 @@ function installFakeApi(
         iterations: 1,
         stopReason: "goal_achieved",
         requiresApproval: false,
+        usageTotal: { inputTokens: 0, outputTokens: 0, estimated: false },
+        guardrailEvents: [],
       };
       runs.unshift(run);
       return json({ ...run, steps: options.postSteps ?? [] }, 201);
@@ -594,6 +599,8 @@ const falhou: Run = {
   iterations: 1,
   stopReason: "error",
   requiresApproval: false,
+  usageTotal: { inputTokens: 0, outputTokens: 0, estimated: false },
+  guardrailEvents: [],
 };
 
 describe("AgentsPage — rodar agente", () => {
@@ -1079,6 +1086,48 @@ describe("AgentsPage — exigir aprovação (spec 0013)", () => {
   });
 });
 
+describe("AgentsPage — guardrails do agente (spec 0014)", () => {
+  it("cria o agente com o modelo-juiz ligado e dados pessoais bloqueados, avisando do custo em tokens", async () => {
+    const api = installFakeApi([]);
+    const user = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: "Criar agente" }));
+    const form = await screen.findByRole("dialog", { name: "Novo agente" });
+    const judge = within(form).getByRole("switch", { name: "Verificação por modelo-juiz" });
+    expect(judge).not.toBeChecked();
+    expect(within(form).getByText(/gasta tokens a mais/)).toBeInTheDocument();
+    expect(within(form).getByRole("radio", { name: "Marcar no run" })).toBeChecked();
+
+    await user.type(within(form).getByLabelText("Nome"), "Guardado");
+    await user.type(within(form).getByLabelText("Instruções"), "Nunca cite preços.");
+    await user.click(judge);
+    await user.click(within(form).getByRole("radio", { name: "Bloquear o run" }));
+    await user.click(within(form).getByRole("button", { name: "Criar agente" }));
+
+    await waitFor(() => expect(api.writes()).toHaveLength(1));
+    expect(api.writes()[0]?.body).toMatchObject({
+      name: "Guardado",
+      guardrails: { judge: true, pii: "block" },
+    });
+  });
+
+  it("edita só o tratamento de PII e envia apenas esse campo dentro de guardrails", async () => {
+    const api = installFakeApi([suporte]);
+    const user = renderPage();
+
+    await user.click(await screen.findByRole("button", { name: /Suporte N1/ }));
+    await user.click(await screen.findByRole("button", { name: "Editar" }));
+    const form = await screen.findByRole("dialog", { name: "Editar agente" });
+    await user.click(within(form).getByRole("radio", { name: "Ocultar na saída" }));
+    await user.click(within(form).getByRole("button", { name: "Salvar alterações" }));
+
+    await screen.findByRole("dialog", { name: "Suporte N1" });
+    expect(api.writes()).toEqual([
+      { method: "PATCH", path: `/agents/${suporte.id}`, body: { guardrails: { pii: "redact" } } },
+    ]);
+  });
+});
+
 describe("AgentsPage — passos do run", () => {
   const comPassos: Run = {
     ...falhou,
@@ -1101,6 +1150,7 @@ describe("AgentsPage — passos do run", () => {
         toolCalls: [],
         observations: [],
         approval: null,
+        usage: { inputTokens: 0, outputTokens: 0, estimated: false },
         transitions: [
           { from: "idle", to: "perceiving", at: "2026-12-09T21:00:00.000Z" },
           { from: "perceiving", to: "reasoning", at: "2026-12-09T21:00:00.100Z" },

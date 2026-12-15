@@ -1,10 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Database } from '../../../db/database.js';
 import { agents, type AgentRow } from '../../../db/schema.js';
 import type { AgentsRepository } from '../application/ports/agents.repository.js';
 import {
+  DEFAULT_AGENT_GUARDRAILS,
   DEFAULT_AGENT_MODEL,
   DEFAULT_AGENT_TEMPERATURE,
   DEFAULT_EXECUTION_MODE,
@@ -26,6 +27,7 @@ function toDomain(row: AgentRow): Agent {
     defaultPrompt: row.defaultPrompt ?? null,
     allowedTools: row.allowedTools,
     requiresApproval: row.requiresApproval,
+    guardrails: row.guardrails,
     trigger: row.trigger ?? null,
     status: row.status,
     createdAt: row.createdAt,
@@ -63,6 +65,7 @@ export class DrizzleAgentsRepository implements AgentsRepository {
           defaultPrompt: input.defaultPrompt ?? null,
           allowedTools: input.allowedTools ?? [],
           requiresApproval: input.requiresApproval ?? DEFAULT_REQUIRES_APPROVAL,
+          guardrails: { ...DEFAULT_AGENT_GUARDRAILS, ...input.guardrails },
           trigger: input.trigger ?? null,
           status: input.status ?? 'active',
         })
@@ -93,11 +96,16 @@ export class DrizzleAgentsRepository implements AgentsRepository {
   }
 
   async update(id: string, input: UpdateAgentInput): Promise<Agent | null> {
+    const { guardrails, ...fields } = input;
     try {
       const [updated] = await this.db
         .update(agents)
         .set({
-          ...input,
+          ...fields,
+          // Mescla no banco: `PATCH` com só um dos campos preserva o outro.
+          ...(guardrails !== undefined
+            ? { guardrails: sql`${agents.guardrails} || ${JSON.stringify(guardrails)}::jsonb` }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(agents.id, id))

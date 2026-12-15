@@ -4,6 +4,10 @@ import type { Agent } from '../domain/agent.js';
 import type { ApprovalProposal } from './ports/approval-gate.js';
 import type { RunSession } from './run-session.js';
 
+/** Tokens e tempo ativo já gastos pelos elos anteriores da cadeia de agentes (spec 0014, R18/R23). */
+export type ChainTotals = { tokens: number; activeMs: number };
+export const EMPTY_CHAIN: ChainTotals = { tokens: 0, activeMs: 0 };
+
 /** Tudo o que é preciso para gravar e encadear o run, enquanto roda e quando for decidido. */
 export type RunContext = {
   runId: string;
@@ -12,9 +16,13 @@ export type RunContext = {
   input: string;
   origin: RunOrigin;
   triggeredByRunId: string | null;
+  /** Usuário que iniciou o run (o encadeado herda o da cadeia); `null` quando não há (run anterior à autenticação). */
+  userId: string | null;
   startedAt: Date;
   /** Nível de encadeamento do run (o manual é 0). */
   depth: number;
+  /** Totais da cadeia antes deste run (zero no run manual). */
+  chain: ChainTotals;
   session: RunSession;
 };
 
@@ -71,6 +79,13 @@ export class PendingApprovals {
       this.entries.delete(runId);
       entry.pending.session.discard();
     }
+  }
+
+  /** Quantos runs deste usuário aguardam decisão (limite por usuário, spec 0014, R20). */
+  countForUser(userId: string): number {
+    let count = 0;
+    for (const { pending } of this.entries.values()) if (pending.userId === userId) count += 1;
+    return count;
   }
 
   get size(): number {

@@ -1,14 +1,18 @@
 import { isTerminalState, transition } from './agent-loop-state.js';
 import { approvalFailure, normalizeApprovalReason, type ApprovalDenial } from './approval.js';
 import { InvalidLoopTransitionError } from './errors.js';
-import type {
-  DecisionSource,
-  LoopState,
-  LoopTransition,
-  RunStep,
-  StepObservation,
-  StopReason,
-  ToolCallRequest,
+import {
+  EMPTY_USAGE,
+  addUsage,
+  type DecisionSource,
+  type GuardrailEvent,
+  type LoopState,
+  type LoopTransition,
+  type RunStep,
+  type StepObservation,
+  type StopReason,
+  type TokenUsage,
+  type ToolCallRequest,
 } from './run.js';
 import { sanitizeStepText, serializeForStep } from './step-text.js';
 
@@ -37,6 +41,9 @@ export class RunTrace {
   private currentState: LoopState = 'idle';
   private result: RunOutcome | null = null;
   private readonly recorded: RunStep[] = [];
+  /** Tokens que não pertencem a um passo (chamadas do juiz). */
+  private extraUsage: TokenUsage = EMPTY_USAGE;
+  private readonly events: GuardrailEvent[] = [];
   private stepStartedAtMs = 0;
   /** Quando o relógio do passo parou (espera pela aprovação); `null` com o relógio correndo. */
   private clockPausedAtMs: number | null = null;
@@ -70,6 +77,30 @@ export class RunTrace {
 
   get iterations(): number {
     return this.recorded.length;
+  }
+
+  /** Soma dos tokens dos passos e das chamadas do juiz (spec 0014). */
+  get usageTotal(): TokenUsage {
+    return this.recorded.reduce((total, step) => addUsage(total, step.usage), this.extraUsage);
+  }
+
+  get guardrailEvents(): readonly GuardrailEvent[] {
+    return this.events;
+  }
+
+  /** Raciocinar: tokens da chamada ao modelo deste passo (zero quando a decisão veio do cache). */
+  recordUsage(usage: TokenUsage): void {
+    this.currentStep().usage = usage;
+  }
+
+  /** Tokens gastos fora do loop (juiz de entrada e de saída); entram no orçamento do run. */
+  addExtraUsage(usage: TokenUsage): void {
+    this.extraUsage = addUsage(this.extraUsage, usage);
+  }
+
+  /** Guarda o que um guardrail fez, sem conteúdo. */
+  recordGuardrailEvent(event: GuardrailEvent): void {
+    this.events.push(event);
   }
 
   /** Perceber: abre a próxima iteração (`idle`/`observing` → `perceiving`). */
@@ -119,24 +150,24 @@ export class RunTrace {
   awaitApproval(): void {
     const step = this.currentStep();
     this.moveTo('awaiting_approval');
-    step.approval = { status: 'pending', requestedAt: new Date(), decidedAt: null, reason: null };
+    step.approval = { status: 'pending', requestedAt: new Date(), decidedAt: null, reason: null, decidedByUserId: null };
     this.clockPausedAtMs = this.now();
   }
 
   /** Aprovação concedida: `awaiting_approval → acting`; o relógio do passo volta a correr. */
-  approve(): void {
+  approve(decidedByUserId: string | null = null): void {
     const step = this.currentStep();
     const approval = step.approval;
     if (approval === null || approval.status !== 'pending') {
       throw new InvalidLoopTransitionError(this.currentState, 'acting');
     }
     this.moveTo('acting');
-    step.approval = { ...approval, status: 'approved', decidedAt: new Date() };
+    step.approval = { ...approval, status: 'approved', decidedAt: new Date(), decidedByUserId };
     this.resumeClock();
   }
 
   /** Rejeição, expiração ou interrupção: registra a decisão no passo e leva o run a `failed`. */
-  deny(denial: ApprovalDenial, reason: string | null = null): RunOutcome {
+  deny(denial: ApprovalDenial, reason: string | null = null, decidedByUserId: string | null = null): RunOutcome {
     if (this.result) return this.result;
     const step = this.currentStep();
     const approval = step.approval;
@@ -146,6 +177,7 @@ export class RunTrace {
         status: denial,
         decidedAt: new Date(),
         reason: denial === 'rejected' ? normalizeApprovalReason(reason) : null,
+        decidedByUserId,
       };
     }
     this.resumeClock();
@@ -198,6 +230,7 @@ export class RunTrace {
       toolCalls: [],
       observations: [],
       approval: null,
+      usage: EMPTY_USAGE,
       transitions: [],
       startedAt: new Date(),
       durationMs: 0,

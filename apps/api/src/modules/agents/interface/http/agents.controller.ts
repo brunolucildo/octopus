@@ -48,6 +48,7 @@ function toResponse(agent: Agent) {
     defaultPrompt: agent.defaultPrompt,
     allowedTools: agent.allowedTools,
     requiresApproval: agent.requiresApproval,
+    guardrails: agent.guardrails,
     trigger: agent.trigger,
     status: agent.status,
     createdAt: agent.createdAt.toISOString(),

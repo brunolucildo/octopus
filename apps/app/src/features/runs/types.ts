@@ -4,6 +4,23 @@ import { z } from "zod";
 export const RUN_INPUT_MAX_LENGTH = 10_000;
 
 /** Resumo do run (lista de runs): sem os passos. */
+/** Tokens de uma chamada ou do run; `estimated` quando o provedor não informou o uso (spec 0014). */
+export const runUsageSchema = z.object({
+  inputTokens: z.number().int().min(0),
+  outputTokens: z.number().int().min(0),
+  estimated: z.boolean().default(false),
+});
+
+const EMPTY_USAGE = { inputTokens: 0, outputTokens: 0, estimated: false };
+
+/** Evento de guardrail: só fase, regra e ação; a API nunca grava o conteúdo (spec 0014). */
+export const guardrailEventSchema = z.object({
+  phase: z.string(),
+  rule: z.string(),
+  action: z.string(),
+  iteration: z.number().int().nullable().default(null),
+});
+
 export const runSchema = z.object({
   id: z.string(),
   agentId: z.string(),
@@ -26,6 +43,9 @@ export const runSchema = z.object({
   stopReason: z.string().nullable(),
   /** O agente exigia aprovação quando o run começou (spec 0013); API antiga não manda o campo. */
   requiresApproval: z.boolean().default(false),
+  /** Tokens do run, juiz incluído; API antiga não manda o campo. */
+  usageTotal: runUsageSchema.default(EMPTY_USAGE),
+  guardrailEvents: z.array(guardrailEventSchema).default([]),
 });
 
 export const runToolCallSchema = z.object({
@@ -55,6 +75,7 @@ export const runApprovalSchema = z.object({
   requestedAt: z.string(),
   decidedAt: z.string().nullable(),
   reason: z.string().nullable(),
+  decidedByUserId: z.string().nullable().default(null),
 });
 
 export const runStepSchema = z.object({
@@ -66,6 +87,7 @@ export const runStepSchema = z.object({
   toolCalls: z.array(runToolCallSchema),
   observations: z.array(runObservationSchema),
   approval: runApprovalSchema.nullable().default(null),
+  usage: runUsageSchema.default(EMPTY_USAGE),
   transitions: z.array(runTransitionSchema),
   startedAt: z.string(),
   durationMs: z.number(),
@@ -81,6 +103,8 @@ export type RunApproval = z.infer<typeof runApprovalSchema>;
 export type RunToolCall = z.infer<typeof runToolCallSchema>;
 export type RunObservation = z.infer<typeof runObservationSchema>;
 export type RunStatus = Run["status"];
+export type RunUsage = z.infer<typeof runUsageSchema>;
+export type GuardrailEvent = z.infer<typeof guardrailEventSchema>;
 
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
   completed: "Concluído",
@@ -101,6 +125,32 @@ export const STOP_REASON_LABEL: Record<string, string> = {
   rejected: "Rejeitado",
   approval_expired: "Aprovação expirada",
   interrupted: "Interrompido",
+  guardrail_blocked: "Bloqueado por guardrail",
+  budget_exceeded: "Orçamento de tokens excedido",
+};
+
+export const GUARDRAIL_PHASE_LABEL: Record<string, string> = {
+  input: "Entrada",
+  output: "Saída",
+  observation: "Resultado de tool",
+  memory: "Memória",
+};
+
+export const GUARDRAIL_RULE_LABEL: Record<string, string> = {
+  prompt_injection: "Tentativa de injeção de prompt",
+  secret_in_input: "Segredo na entrada",
+  secret_in_output: "Segredo na saída",
+  pii: "Dados pessoais",
+  instructions_leak: "Vazamento das instruções",
+  out_of_scope: "Fora do escopo do agente",
+  policy_violation: "Violação das instruções do agente",
+  judge_unavailable: "Verificação por modelo-juiz indisponível",
+};
+
+export const GUARDRAIL_ACTION_LABEL: Record<string, string> = {
+  flagged: "Marcado",
+  redacted: "Ocultado",
+  blocked: "Bloqueado",
 };
 
 export const APPROVAL_STATUS_LABEL: Record<RunApproval["status"], string> = {
@@ -145,6 +195,19 @@ export function labelOf(labels: Record<string, string>, value: string): string {
 /** Motivo de parada em texto; "—" enquanto o run aguarda aprovação (ainda não parou). */
 export function stopReasonLabel(stopReason: string | null): string {
   return stopReason === null ? "—" : labelOf(STOP_REASON_LABEL, stopReason);
+}
+
+/** Total de tokens ("1.234 tokens", com "~" quando alguma parte foi estimada); "—" quando não há uso. */
+export function usageLabel(usage: RunUsage): string {
+  const total = usage.inputTokens + usage.outputTokens;
+  if (total === 0) return "—";
+  return `${usage.estimated ? "~" : ""}${total.toLocaleString("pt-BR")} tokens`;
+}
+
+/** Evento que encerrou o run por guardrail, para mostrar a regra no cabeçalho. */
+export function blockingEvent(events: readonly GuardrailEvent[]): GuardrailEvent | null {
+  const blocked = events.filter((event) => event.action === "blocked");
+  return blocked.at(-1) ?? null;
 }
 
 /** "Sem iterações", "1 iteração", "5 iterações". */

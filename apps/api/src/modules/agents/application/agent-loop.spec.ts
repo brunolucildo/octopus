@@ -13,14 +13,17 @@ import {
 import { AgentLoop } from './agent-loop.js';
 import type { AgentTool } from './ports/agent-tool.js';
 import type { ReasoningDecision } from './ports/reasoning-model.js';
+import { testGuardrails, testLimits } from '../../../../test/support/agents-fixtures.js';
+import { wrapExternalContent } from '../domain/guardrails/messages.js';
 
-const agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode'> = {
+const agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode' | 'guardrails'> = {
   id: '00000000-0000-4000-8000-000000000001',
   name: 'Clima',
   instructions: 'Responda sobre o clima.',
   model: 'gpt-4.1-mini',
   temperature: 0.5,
   executionMode: 'loop',
+  guardrails: { judge: false, pii: 'flag' },
 };
 
 const call = (id: string, toolId: string, input: unknown): ToolCallRequest => ({ id, toolId, input });
@@ -42,7 +45,7 @@ const RUN_ID = '00000000-0000-4000-8000-0000000000aa';
 
 function setup(steps: Parameters<typeof scriptedModel>[0], tools: AgentTool[] = [], memories: Memory[] = []) {
   const model = scriptedModel(steps);
-  const loop = new AgentLoop(model);
+  const loop = new AgentLoop(model, testGuardrails(), testLimits());
   const trace = new RunTrace('Quanto faz em São Paulo?');
   const signal = new AbortController().signal;
   const run = () => loop.run({ agent, trace, runId: RUN_ID, memories, tools, signal });
@@ -99,7 +102,7 @@ describe('AgentLoop', () => {
 
   it('single-shot: uma chamada ao modelo e a resposta é a saída', async () => {
     const { trace, model, signal } = setup([answers('Paris')]);
-    const loop = new AgentLoop(model);
+    const loop = new AgentLoop(model, testGuardrails(), testLimits());
 
     await loop.run({ agent: { ...agent, executionMode: 'single_shot' }, trace, runId: RUN_ID, memories: [], tools: [], signal });
 
@@ -111,7 +114,7 @@ describe('AgentLoop', () => {
   it('single-shot: pedido de tool não é executado e o run falha sem uma segunda chamada', async () => {
     const { tool, run: execute } = temperatureTool();
     const { trace, model, signal } = setup([asksFor(call('c1', 'get_temperature', SAO_PAULO)), answers('Paris')], [tool]);
-    const loop = new AgentLoop(model);
+    const loop = new AgentLoop(model, testGuardrails(), testLimits());
 
     await loop.run({ agent: { ...agent, executionMode: 'single_shot' }, trace, runId: RUN_ID, memories: [], tools: [tool], signal });
 
@@ -149,7 +152,14 @@ describe('AgentLoop', () => {
       { role: 'assistant', text: null, toolCalls: [call('c1', 'get_temperature', SAO_PAULO)] },
       {
         role: 'tool',
-        results: [{ toolCallId: 'c1', toolId: 'get_temperature', content: '{"temperature":21,"unit":"°C"}' }],
+        // O resultado da tool volta rotulado como dado externo (spec 0014, R29).
+        results: [
+          {
+            toolCallId: 'c1',
+            toolId: 'get_temperature',
+            content: wrapExternalContent('get_temperature', '{"temperature":21,"unit":"°C"}'),
+          },
+        ],
       },
     ]);
   });
@@ -359,7 +369,10 @@ describe('AgentLoop', () => {
     expect(content).toHaveLength(STEP_TEXT_MAX_LENGTH);
     expect(content).not.toContain('sk-abcdefgh12345678');
     const toolMessage = model.requests[1].messages.at(-1);
-    expect(toolMessage).toMatchObject({ role: 'tool', results: [{ content }] });
+    expect(toolMessage).toMatchObject({
+      role: 'tool',
+      results: [{ content: wrapExternalContent('get_temperature', content) }],
+    });
   });
 
   describe('memória (spec 0010)', () => {
@@ -403,7 +416,7 @@ describe('AgentLoop', () => {
 
     it('a memória hard também chega ao modelo em single-shot', async () => {
       const { trace, model, signal } = setup([answers('ok')]);
-      const loop = new AgentLoop(model);
+      const loop = new AgentLoop(model, testGuardrails(), testLimits());
 
       await loop.run({
         agent: { ...agent, executionMode: 'single_shot' },

@@ -18,6 +18,7 @@ import type { RunsRepository } from '../ports/runs.repository.js';
 import { RunAgentUseCase } from './run-agent.use-case.js';
 import { PendingApprovals } from '../pending-approvals.js';
 import { RunExecutor } from '../run-executor.js';
+import { testGuardrails, testLimits, testRunLimiter } from '../../../../../test/support/agents-fixtures.js';
 
 function makeAgent(overrides: Partial<Agent> = {}): Agent {
   return {
@@ -31,6 +32,7 @@ function makeAgent(overrides: Partial<Agent> = {}): Agent {
     defaultPrompt: null,
     allowedTools: [],
     requiresApproval: false,
+    guardrails: { judge: false, pii: 'flag' },
     trigger: null,
     status: 'active',
     createdAt: new Date('2026-12-09T00:00:00.000Z'),
@@ -58,7 +60,7 @@ function setup(
   };
   const agentsRepository = { findById: vi.fn(async () => agent) } as unknown as AgentsRepository;
   const runMock = vi.fn(reply);
-  const loop = new AgentLoop(finalAnswerModel(runMock));
+  const loop = new AgentLoop(finalAnswerModel(runMock), testGuardrails(), testLimits());
   const useCase = new RunAgentUseCase(
     agentsRepository,
     new RunExecutor(
@@ -69,6 +71,9 @@ function setup(
       { canUse },
       new InMemoryMemoriesRepository(),
       new PendingApprovals(),
+      testGuardrails(),
+      testRunLimiter(),
+      testLimits(),
     ),
   );
   return { useCase, create, runMock };

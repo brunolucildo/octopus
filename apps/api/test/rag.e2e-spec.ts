@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { configureApp } from './../src/app.config.js';
 import { AppModule } from './../src/app.module.js';
+import { withTestAuth } from './support/auth.js';
 import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/agents.repository.js';
 import { MEMORIES_REPOSITORY } from './../src/modules/agents/application/ports/memories.repository.js';
 import { REASONING_MODEL } from './../src/modules/agents/application/ports/reasoning-model.js';
@@ -38,7 +39,7 @@ describe('Base de conhecimento /rag (e2e)', () => {
     embeddings = new FakeEmbeddingProvider();
     store = new InMemoryVectorStore();
     model = scriptedModel([{ type: 'final_answer', text: 'ok' }]);
-    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+    const moduleFixture: TestingModule = await withTestAuth(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(AGENTS_REPOSITORY)
       .useValue(new InMemoryAgentsRepository())
       .overrideProvider(RUNS_REPOSITORY)

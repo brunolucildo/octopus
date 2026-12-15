@@ -67,6 +67,7 @@ export class UpdateAgentUseCase {
       ...(input.defaultPrompt !== undefined ? { defaultPrompt: nextDefaultPrompt } : {}),
       ...(nextAllowedTools !== undefined ? { allowedTools: nextAllowedTools } : {}),
       ...(input.requiresApproval !== undefined ? { requiresApproval: input.requiresApproval } : {}),
+      ...(input.guardrails !== undefined ? { guardrails: input.guardrails } : {}),
       ...(input.trigger !== undefined ? { trigger: input.trigger } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
     });

@@ -1,5 +1,7 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { protectDocs } from './modules/auth/interface/http/docs-auth.middleware.js';
 import { RAG_TEXT_BODY_MAX_BYTES } from './modules/rag/domain/limits.js';
 
 /**
@@ -10,4 +12,15 @@ import { RAG_TEXT_BODY_MAX_BYTES } from './modules/rag/domain/limits.js';
 export function configureApp(app: NestExpressApplication): void {
   app.useGlobalPipes(new StandardSchemaValidationPipe());
   app.useBodyParser('json', { limit: RAG_TEXT_BODY_MAX_BYTES });
+}
+
+/** Swagger em `/docs`, atrás da mesma sessão das demais rotas (spec 0014, R4). */
+export function configureDocs(app: NestExpressApplication): void {
+  protectDocs(app);
+  const config = new DocumentBuilder()
+    .setTitle('Multi-Agents API')
+    .setDescription('API para gerenciamento de agentes')
+    .setVersion('1.0.0')
+    .build();
+  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config));
 }

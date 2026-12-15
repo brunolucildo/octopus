@@ -29,7 +29,7 @@ export class ApproveRunUseCase {
    * Aprova a proposta do run: as tools executam em sequência com a entrada mostrada ao operador e o loop continua
    * até o próximo desfecho (terminal ou nova pausa). A resposta espera por isso (spec 0013, D2).
    */
-  async execute(agentId: string, runId: string, now: Date = new Date()): Promise<Run> {
+  async execute(agentId: string, runId: string, userId: string | null = null, now: Date = new Date()): Promise<Run> {
     const agent = await this.agentsRepository.findById(agentId);
     if (!agent) throw new AgentNotFoundError(agentId);
     const run = await this.runsRepository.findById(agentId, runId);
@@ -53,6 +53,6 @@ export class ApproveRunUseCase {
     }
 
     this.executor.logApproval('approved', runId, agentId, pending.proposal.iteration, pending.proposal.toolCalls);
-    return this.executor.resume(pending, { type: 'approved' });
+    return this.executor.resume(pending, { type: 'approved', decidedBy: userId });
   }
 }

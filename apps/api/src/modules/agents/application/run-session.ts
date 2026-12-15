@@ -4,7 +4,7 @@ import { RunTimeoutError } from '../domain/errors.js';
 import type { Memory } from '../domain/memory.js';
 import { describeRunFailure } from '../domain/run-failure.js';
 import { RunTrace, type RunOutcome, type TransitionEvent } from '../domain/run-trace.js';
-import { RUN_TIMEOUT_MS } from '../domain/run.js';
+import { RUN_TIMEOUT_MS, type GuardrailEvent, type TokenUsage } from '../domain/run.js';
 import { AgentLoop } from './agent-loop.js';
 import type { AgentTool } from './ports/agent-tool.js';
 import type { ApprovalDecision, ApprovalGate, ApprovalProposal } from './ports/approval-gate.js';
@@ -16,7 +16,7 @@ export type SessionSegment =
 
 export type RunSessionOptions = {
   loop: AgentLoop;
-  agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode'>;
+  agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode' | 'guardrails'>;
   goal: string;
   runId: string;
   memories: readonly Memory[];
@@ -25,6 +25,11 @@ export type RunSessionOptions = {
   requiresApproval: boolean;
   /** Recebe cada transição com o tempo ativo (sem a espera pela aprovação) decorrido até ela. */
   onTransition?: (event: TransitionEvent, activeMs: number) => void;
+  /** Usuário dono do run, para os logs dos guardrails. */
+  userId?: string | null;
+  /** Eventos dos guardrails de entrada (marcações que não bloquearam) e tokens do juiz de entrada. */
+  initialEvents?: readonly GuardrailEvent[];
+  initialUsage?: TokenUsage;
   /** Relógio em ms (injetável nos testes). */
   now?: () => number;
   timeoutMs?: number;
@@ -54,6 +59,8 @@ export class RunSession {
       now,
       onTransition: (event) => options.onTransition?.(event, this.budget.consumedMs),
     });
+    for (const event of options.initialEvents ?? []) this.trace.recordGuardrailEvent(event);
+    if (options.initialUsage) this.trace.addExtraUsage(options.initialUsage);
   }
 
   /** Há uma decisão pendente (o loop está parado no portão)? */
@@ -70,12 +77,13 @@ export class RunSession {
     this.armTimer();
 
     const gate: ApprovalGate = { request: (proposal) => this.pause(proposal) };
-    const { loop, agent, runId, memories, tools, requiresApproval } = this.options;
+    const { loop, agent, runId, memories, tools, requiresApproval, userId } = this.options;
     void loop
       .run({
         agent,
         trace: this.trace,
         runId,
+        userId: userId ?? null,
         memories,
         tools,
         signal: this.controller.signal,

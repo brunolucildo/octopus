@@ -73,6 +73,7 @@ const request = (messages: LoopMessage[], tools: AgentTool[] = []): ReasoningReq
   agent,
   messages,
   tools,
+  maxOutputTokens: 4096,
   signal: new AbortController().signal,
 });
 
@@ -102,9 +103,31 @@ describe('MastraReasoningModel', () => {
       type: 'tool_calls',
       thought: null,
       toolCalls: [{ id: 'call_1', toolId: 'get_temperature', input: { latitude: -23.5, longitude: -46.6 } }],
+      usage: { inputTokens: 1, outputTokens: 1 },
     });
     expect(execute).not.toHaveBeenCalled();
     expect(prompts).toHaveLength(1);
+  });
+
+  it('envia o teto de tokens de saída ao provedor e devolve o uso reportado', async () => {
+    const { model, maxOutputTokens } = (() => {
+      const calls: Array<number | undefined> = [];
+      const base = fakeLanguageModel([[{ type: 'text', text: 'Oi.' }]]);
+      const original = base.model.doGenerate.bind(base.model);
+      base.model.doGenerate = async (options: { prompt: unknown[]; toolChoice?: unknown; maxOutputTokens?: number }) => {
+        calls.push(options.maxOutputTokens);
+        return original(options);
+      };
+      return { model: base.model, maxOutputTokens: calls };
+    })();
+
+    const decision = await new FakeBackedReasoningModel(model).reason({
+      ...request([{ role: 'user', content: 'Oi' }]),
+      maxOutputTokens: 777,
+    });
+
+    expect(maxOutputTokens).toEqual([777]);
+    expect(decision.usage).toEqual({ inputTokens: 1, outputTokens: 1 });
   });
 
   it('forcedToolId obriga o modelo a pedir a tool; sem ele a escolha é automática', async () => {
@@ -128,7 +151,11 @@ describe('MastraReasoningModel', () => {
 
     const decision = await new FakeBackedReasoningModel(model).reason(request([{ role: 'user', content: 'Oi' }]));
 
-    expect(decision).toEqual({ type: 'final_answer', text: 'Faz 21 °C.' });
+    expect(decision).toEqual({
+      type: 'final_answer',
+      text: 'Faz 21 °C.',
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
   });
 
   it('guarda o texto que acompanha o pedido de tool como thought', async () => {

@@ -4,10 +4,22 @@ import type { Agent } from '../domain/agent.js';
 import { interruptPendingRun } from '../domain/approval.js';
 import { RunNotAwaitingApprovalError } from '../domain/errors.js';
 import { MAX_MEMORIES_PER_AGENT, selectMemoriesToInject, type Memory } from '../domain/memory.js';
+import { GuardrailBlockedError, RunLimitExceededError } from '../domain/errors.js';
+import { inputBlockedMessage } from '../domain/guardrails/messages.js';
+import { redactSecrets } from '../domain/run-failure.js';
+import { RUN_LIMITS, type RunLimits } from '../domain/run-limits.js';
 import type { RunOutcome, TransitionEvent } from '../domain/run-trace.js';
-import { RUN_CHAIN_MAX_DEPTH, RUN_INPUT_MAX_LENGTH, type Run } from '../domain/run.js';
+import {
+  EMPTY_USAGE,
+  RUN_CHAIN_MAX_DEPTH,
+  RUN_INPUT_MAX_LENGTH,
+  totalTokens,
+  type Run,
+  type StopReason,
+} from '../domain/run.js';
 import { AgentLoop } from './agent-loop.js';
-import { PendingApprovals, type PendingRun, type RunContext } from './pending-approvals.js';
+import { GuardrailService } from './guardrail-service.js';
+import { EMPTY_CHAIN, PendingApprovals, type ChainTotals, type PendingRun, type RunContext } from './pending-approvals.js';
 import type { AgentTool } from './ports/agent-tool.js';
 import { AGENTS_REPOSITORY } from './ports/agents.repository.js';
 import type { AgentsRepository } from './ports/agents.repository.js';
@@ -20,7 +32,11 @@ import { TOOL_ACCESS_POLICY } from './ports/tool-access-policy.js';
 import type { ToolAccessPolicy } from './ports/tool-access-policy.js';
 import { TOOL_REGISTRY } from './ports/tool-registry.js';
 import type { ToolRegistry } from './ports/tool-registry.js';
+import { RunLimiter } from './run-limiter.js';
 import { RunSession, type SessionSegment } from './run-session.js';
+
+/** Entrada gravada no run encadeado barrado por guardrail quando o texto não pode aparecer (spec 0014, R27). */
+const BLOCKED_INPUT_PLACEHOLDER = '[entrada bloqueada por guardrail]';
 
 /** De onde vem o run: manual (sem origem) ou encadeado a partir do run de outro agente. */
 export type RunOriginInfo = { origin: 'manual'; triggeredByRunId: null } | { origin: 'agent'; triggeredByRunId: string };
@@ -50,6 +66,10 @@ export class RunExecutor {
     @Inject(MEMORIES_REPOSITORY)
     private readonly memoriesRepository: MemoriesRepository,
     private readonly pendingApprovals: PendingApprovals,
+    private readonly guardrails: GuardrailService,
+    private readonly limiter: RunLimiter,
+    @Inject(RUN_LIMITS)
+    private readonly limits: RunLimits,
   ) {}
 
   /** Espera os encadeamentos em andamento terminarem (testes e encerramento ordenado). */
@@ -62,10 +82,46 @@ export class RunExecutor {
   /**
    * Roda o loop até o desfecho ou até a pausa e grava o run. O objetivo do run é a própria entrada (spec 0008, P2).
    * Falha de execução também é um run: grava e devolve, com os passos até onde foram.
+   *
+   * Antes de gastar: confere os limites do usuário (429, sem criar run) e os guardrails de entrada (run manual
+   * barrado → `GuardrailBlockedError` sem run; encadeado → run `failed`/`guardrail_blocked`). A vaga de execução
+   * é devolvida quando o run termina ou pausa na aprovação (spec 0014).
    */
-  async start(agent: Agent, input: string, origin: RunOriginInfo, depth: number): Promise<Run> {
+  async start(
+    agent: Agent,
+    input: string,
+    origin: RunOriginInfo,
+    depth: number,
+    userId: string | null = null,
+    chain: ChainTotals = EMPTY_CHAIN,
+  ): Promise<Run> {
+    const kind = origin.origin === 'manual' ? 'manual' : 'chained';
+    if (kind === 'manual') this.assertApprovalCapacity(agent, userId);
+    const slot = this.limiter.acquire(userId, kind);
+    try {
+      return await this.startWithinLimits(agent, input, origin, depth, userId, chain);
+    } finally {
+      slot.release();
+    }
+  }
+
+  private async startWithinLimits(
+    agent: Agent,
+    input: string,
+    origin: RunOriginInfo,
+    depth: number,
+    userId: string | null,
+    chain: ChainTotals,
+  ): Promise<Run> {
     const runId = randomUUID();
     const startedAt = new Date();
+
+    const gate = await this.guardrails.checkInput(agent, input, { runId, agentId: agent.id, userId });
+    if (!gate.allowed) {
+      if (origin.origin === 'manual') throw new GuardrailBlockedError(gate.rule);
+      return this.recordBlockedInput(agent, input, origin, runId, startedAt, userId, gate);
+    }
+
     // Retrato da memória hard, lido antes do loop e do tempo limite: falha de leitura é falha de repositório (500).
     const memories = await this.loadMemories(runId, agent);
     const session = new RunSession({
@@ -76,17 +132,68 @@ export class RunExecutor {
       memories,
       tools: this.toolsFor(agent),
       requiresApproval: agent.requiresApproval,
+      userId,
+      initialEvents: gate.events,
+      initialUsage: gate.usage,
+      timeoutMs: this.limits.timeoutMs,
       onTransition: (event, activeMs) => this.logTransition(runId, agent.id, event, activeMs),
     });
-    const context: RunContext = { runId, agent, input, ...origin, startedAt, depth, session };
+    const context: RunContext = { runId, agent, input, ...origin, userId, startedAt, depth, chain, session };
     return this.settle(context, await session.start(), 'create');
+  }
+
+  /** Aprovações pendentes são loops vivos em memória: há teto por usuário e no total (spec 0014, R20). */
+  private assertApprovalCapacity(agent: Agent, userId: string | null): void {
+    if (!agent.requiresApproval) return;
+    const perUser = userId === null ? 0 : this.pendingApprovals.countForUser(userId);
+    if (perUser >= this.limits.pendingPerUser || this.pendingApprovals.size >= this.limits.pendingTotal) {
+      throw new RunLimitExceededError('Há runs demais aguardando aprovação.', 60);
+    }
+  }
+
+  /** Run encadeado cuja entrada um guardrail barrou: fica no histórico, sem chamar o modelo e sem repetir o conteúdo. */
+  private async recordBlockedInput(
+    agent: Agent,
+    input: string,
+    origin: RunOriginInfo,
+    runId: string,
+    startedAt: Date,
+    userId: string | null,
+    gate: Extract<Awaited<ReturnType<GuardrailService['checkInput']>>, { allowed: false }>,
+  ): Promise<Run> {
+    // Segredo é gravado já redigido; nos demais casos o texto não é guardado.
+    const stored = gate.rule === 'secret_in_input' ? redactSecrets(input) : BLOCKED_INPUT_PLACEHOLDER;
+    return this.runsRepository.create({
+      id: runId,
+      agentId: agent.id,
+      ...origin,
+      status: 'failed',
+      input: stored,
+      output: null,
+      error: inputBlockedMessage(gate.rule),
+      durationMs: 0,
+      model: agent.model,
+      temperature: agent.temperature,
+      startedAt,
+      goal: stored,
+      iterations: 0,
+      stopReason: 'guardrail_blocked',
+      requiresApproval: agent.requiresApproval,
+      usageTotal: gate.usage,
+      guardrailEvents: gate.events,
+      startedByUserId: userId,
+      steps: [],
+    });
   }
 
   /** Entrega a decisão a um run já tirado do registro (`PendingApprovals.take`) e grava o resultado. */
   async resume(pending: PendingRun, decision: ApprovalDecision): Promise<Run> {
+    // Retomar reocupa a vaga de execução sem recusar: o run já foi aceito e aprovado.
+    const slot = this.limiter.acquireForResume(pending.userId);
     try {
       return await this.settle(pending, await pending.session.resume(decision), 'update');
     } finally {
+      slot.release();
       this.pendingApprovals.release(pending.runId);
     }
   }
@@ -152,7 +259,10 @@ export class RunExecutor {
     if (segment.kind === 'finished') {
       const saved = await persist(this.buildRun(context, segment.outcome));
       if (saved === null) throw new RunNotAwaitingApprovalError();
-      this.scheduleChain(context.agent, saved, context.depth);
+      this.scheduleChain(context.agent, saved, context.depth, context.userId, {
+        tokens: context.chain.tokens + totalTokens(saved.usageTotal),
+        activeMs: context.chain.activeMs + saved.durationMs,
+      });
       return saved;
     }
 
@@ -203,6 +313,9 @@ export class RunExecutor {
       iterations: session.trace.iterations,
       stopReason: outcome?.stopReason ?? null,
       requiresApproval: agent.requiresApproval,
+      usageTotal: session.trace.usageTotal,
+      guardrailEvents: [...session.trace.guardrailEvents],
+      startedByUserId: context.userId,
       // Retrato dos passos: o loop pausado continua mexendo no passo atual depois da gravação.
       steps: structuredClone([...session.trace.steps]),
     };
@@ -234,10 +347,10 @@ export class RunExecutor {
   }
 
   /** Só run `completed` de agente com trigger `agent` encadeia. `depth` é o nível do run (o manual é 0). */
-  private scheduleChain(agent: Agent, run: Run, depth: number): void {
+  private scheduleChain(agent: Agent, run: Run, depth: number, userId: string | null, chain: ChainTotals): void {
     if (run.status !== 'completed' || agent.trigger?.type !== 'agent') return;
 
-    const task: Promise<void> = this.dispatchChain(agent.trigger.config.agentId, run, depth)
+    const task: Promise<void> = this.dispatchChain(agent.trigger.config.agentId, run, depth, userId, chain)
       .catch((error: unknown) => {
         // Nunca derruba a requisição nem o processo; sem conteúdo de entrada ou saída no log.
         this.logger.error(
@@ -250,7 +363,13 @@ export class RunExecutor {
     this.pendingChains.add(task);
   }
 
-  private async dispatchChain(targetId: string, sourceRun: Run, depth: number): Promise<void> {
+  private async dispatchChain(
+    targetId: string,
+    sourceRun: Run,
+    depth: number,
+    userId: string | null,
+    chain: ChainTotals,
+  ): Promise<void> {
     const target = await this.agentsRepository.findById(targetId);
     if (!target) {
       this.logger.warn(`Encadeamento ignorado: destino removido. agenteOrigem=${sourceRun.agentId} run=${sourceRun.id}`);
@@ -261,25 +380,36 @@ export class RunExecutor {
     const input = output.slice(0, RUN_INPUT_MAX_LENGTH);
     const origin: RunOriginInfo = { origin: 'agent', triggeredByRunId: sourceRun.id };
 
-    const skipReason =
+    const skip: { reason: string; stopReason: StopReason } | null =
       target.status !== 'active'
-        ? 'agente de destino inativo.'
+        ? { reason: 'agente de destino inativo.', stopReason: 'error' }
         : depth >= RUN_CHAIN_MAX_DEPTH
-          ? `limite de ${RUN_CHAIN_MAX_DEPTH} encadeamentos atingido.`
+          ? { reason: `limite de ${RUN_CHAIN_MAX_DEPTH} encadeamentos atingido.`, stopReason: 'error' }
           : output.trim() === ''
-            ? 'o agente de origem não produziu saída.'
-            : null;
+            ? { reason: 'o agente de origem não produziu saída.', stopReason: 'error' }
+            : chain.tokens > this.limits.chainMaxTotalTokens
+              ? { reason: 'orçamento da cadeia esgotado.', stopReason: 'budget_exceeded' }
+              : chain.activeMs > this.limits.chainMaxActiveMs
+                ? { reason: 'tempo da cadeia esgotado.', stopReason: 'timeout' }
+                : null;
 
-    if (skipReason !== null) {
-      await this.recordSkipped(target, input, origin, `Encadeamento ignorado: ${skipReason}`);
+    if (skip !== null) {
+      await this.recordSkipped(target, input, origin, `Encadeamento ignorado: ${skip.reason}`, skip.stopReason, userId);
       return;
     }
 
-    await this.start(target, input, origin, depth + 1);
+    await this.start(target, input, origin, depth + 1, userId, chain);
   }
 
   /** Deixa no histórico do destino o motivo de o encadeamento não ter rodado. */
-  private async recordSkipped(target: Agent, input: string, origin: RunOriginInfo, error: string): Promise<void> {
+  private async recordSkipped(
+    target: Agent,
+    input: string,
+    origin: RunOriginInfo,
+    error: string,
+    stopReason: StopReason,
+    userId: string | null,
+  ): Promise<void> {
     await this.runsRepository.create({
       id: randomUUID(),
       agentId: target.id,
@@ -294,8 +424,11 @@ export class RunExecutor {
       startedAt: new Date(),
       goal: input,
       iterations: 0,
-      stopReason: 'error',
+      stopReason,
       requiresApproval: target.requiresApproval,
+      usageTotal: EMPTY_USAGE,
+      guardrailEvents: [],
+      startedByUserId: userId,
       steps: [],
     });
   }

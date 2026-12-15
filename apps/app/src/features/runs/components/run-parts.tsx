@@ -1,6 +1,14 @@
 import { Markdown } from "@/components/markdown";
 import { cn } from "@/lib/utils";
-import { RUN_STATUS_LABEL, type RunStatus } from "../types";
+import {
+  GUARDRAIL_ACTION_LABEL,
+  GUARDRAIL_PHASE_LABEL,
+  GUARDRAIL_RULE_LABEL,
+  RUN_STATUS_LABEL,
+  labelOf,
+  type GuardrailEvent,
+  type RunStatus,
+} from "../types";
 
 export type OutcomeTone = "ok" | "error" | "pending";
 
@@ -66,5 +74,30 @@ export function RunText({
         {asMarkdown ? <Markdown>{text}</Markdown> : text}
       </div>
     </div>
+  );
+}
+
+/** Eventos de guardrail do run: fase, regra e ação, nunca o conteúdo (spec 0014). */
+export function GuardrailEvents({ events }: { events: readonly GuardrailEvent[] }) {
+  if (events.length === 0) return null;
+  return (
+    <section aria-label="Eventos de guardrail" className="grid gap-2">
+      <h3 className="text-sm font-medium">Guardrails</h3>
+      <ul className="grid gap-1 text-sm">
+        {events.map((event, index) => (
+          <li key={`${event.phase}-${event.rule}-${index}`} className="flex flex-wrap items-center gap-2">
+            <OutcomeBadge
+              tone={event.action === "blocked" ? "error" : "pending"}
+              label={labelOf(GUARDRAIL_ACTION_LABEL, event.action)}
+            />
+            <span>{labelOf(GUARDRAIL_RULE_LABEL, event.rule)}</span>
+            <span className="text-muted-foreground">
+              · {labelOf(GUARDRAIL_PHASE_LABEL, event.phase)}
+              {event.iteration !== null && ` (iteração ${event.iteration})`}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

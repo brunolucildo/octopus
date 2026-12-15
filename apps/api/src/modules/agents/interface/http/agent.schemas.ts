@@ -1,7 +1,9 @@
 import { z } from 'zod';
+import { containsSecret } from '../../domain/run-failure.js';
 import {
   AGENT_TEMPERATURE_STEP,
   EXECUTION_MODES,
+  PII_MODES,
   MAX_AGENT_TEMPERATURE,
   MIN_AGENT_TEMPERATURE,
 } from '../../domain/agent.js';
@@ -36,15 +38,25 @@ const nameSchema = z
   .min(1, 'Nome é obrigatório.')
   .max(120, 'Nome deve ter no máximo 120 caracteres.');
 
+/** Tetos dos textos do agente (spec 0014, R12): evitam contexto gigante a cada run. */
+export const AGENT_INSTRUCTIONS_MAX_LENGTH = 20_000;
+export const AGENT_DESCRIPTION_MAX_LENGTH = 2_000;
+
+const NO_SECRET_MESSAGE = 'não inclua chaves, tokens, senhas ou connection strings neste campo.';
+
 const descriptionSchema = z
   .string({ error: 'Descrição deve ser um texto.' })
   .trim()
-  .min(1, 'Descrição não pode ser vazia.');
+  .min(1, 'Descrição não pode ser vazia.')
+  .max(AGENT_DESCRIPTION_MAX_LENGTH, `Descrição deve ter no máximo ${AGENT_DESCRIPTION_MAX_LENGTH} caracteres.`)
+  .refine((value) => !containsSecret(value), `Descrição: ${NO_SECRET_MESSAGE}`);
 
 const instructionsSchema = z
   .string({ error: 'Instruções devem ser um texto.' })
   .trim()
-  .min(1, 'Instruções são obrigatórias.');
+  .min(1, 'Instruções são obrigatórias.')
+  .max(AGENT_INSTRUCTIONS_MAX_LENGTH, `Instruções devem ter no máximo ${AGENT_INSTRUCTIONS_MAX_LENGTH} caracteres.`)
+  .refine((value) => !containsSecret(value), `Instruções: ${NO_SECRET_MESSAGE}`);
 
 const modelSchema = z
   .string({ error: 'Modelo deve ser um texto.' })
@@ -72,7 +84,8 @@ const defaultPromptSchema = z
   .string({ error: 'Prompt padrão deve ser um texto.' })
   .trim()
   .min(1, 'Prompt padrão não pode ser vazio.')
-  .max(RUN_INPUT_MAX_LENGTH, `Prompt padrão deve ter no máximo ${RUN_INPUT_MAX_LENGTH} caracteres.`);
+  .max(RUN_INPUT_MAX_LENGTH, `Prompt padrão deve ter no máximo ${RUN_INPUT_MAX_LENGTH} caracteres.`)
+  .refine((value) => !containsSecret(value), `Prompt padrão: ${NO_SECRET_MESSAGE}`);
 
 const allowedToolsSchema = z
   .array(
@@ -80,6 +93,11 @@ const allowedToolsSchema = z
     { error: 'Tools permitidas devem ser uma lista.' },
   )
   .max(50, 'Informe no máximo 50 tools.');
+
+const guardrailsSchema = z.strictObject({
+  judge: z.boolean({ error: 'Verificação por modelo-juiz deve ser verdadeiro ou falso.' }).optional(),
+  pii: z.enum(PII_MODES, { error: 'Dados pessoais deve ser "off", "flag", "redact" ou "block".' }).optional(),
+});
 
 const requiresApprovalSchema = z.boolean({ error: 'Exigir aprovação deve ser verdadeiro ou falso.' });
 
@@ -133,6 +151,7 @@ export const createAgentSchema = z
     defaultPrompt: defaultPromptSchema.nullable().optional(),
     allowedTools: allowedToolsSchema.optional(),
     requiresApproval: requiresApprovalSchema.optional(),
+    guardrails: guardrailsSchema.optional(),
     trigger: triggerSchema.nullable().optional(),
     status: statusSchema.optional(),
   })
@@ -152,6 +171,7 @@ export const updateAgentSchema = z
     defaultPrompt: defaultPromptSchema.nullable().optional(),
     allowedTools: allowedToolsSchema.optional(),
     requiresApproval: requiresApprovalSchema.optional(),
+    guardrails: guardrailsSchema.optional(),
     trigger: triggerSchema.nullable().optional(),
     status: statusSchema.optional(),
   })

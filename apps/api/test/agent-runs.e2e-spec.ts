@@ -3,6 +3,7 @@ import { INestApplication, StandardSchemaValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import type { App } from 'supertest/types.js';
 import { AppModule } from './../src/app.module.js';
+import { withTestAuth } from './support/auth.js';
 import { REASONING_MODEL } from './../src/modules/agents/application/ports/reasoning-model.js';
 import type { ReasoningModel } from './../src/modules/agents/application/ports/reasoning-model.js';
 import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/agents.repository.js';
@@ -32,7 +33,7 @@ describe('Agent runs (e2e)', () => {
     });
     const fakeModel: ReasoningModel = { reason: (req) => (scripted ?? direct).reason(req) };
 
-    const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] })
+    const moduleFixture: TestingModule = await withTestAuth(Test.createTestingModule({ imports: [AppModule] }))
       .overrideProvider(AGENTS_REPOSITORY)
       .useValue(new InMemoryAgentsRepository())
       .overrideProvider(RUNS_REPOSITORY)

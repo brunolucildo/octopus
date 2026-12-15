@@ -6,9 +6,10 @@ export type ApprovalProposal = {
   toolCalls: ReadonlyArray<{ id: string; toolId: string }>;
 };
 
+/** `decidedBy` é o usuário que decidiu; ausente (ou `null`) nas decisões do sistema: expiração e interrupção. */
 export type ApprovalDecision =
-  | { type: 'approved' }
-  | { type: 'denied'; denial: ApprovalDenial; reason: string | null };
+  | { type: 'approved'; decidedBy?: string | null }
+  | { type: 'denied'; denial: ApprovalDenial; reason: string | null; decidedBy?: string | null };
 
 /**
  * Portão de aprovação do loop (spec 0013): `request` só resolve quando o operador decide (ou o pedido expira ou
