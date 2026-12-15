@@ -1,0 +1,232 @@
+# Arquitetura
+
+> **Público:** quem precisa entender a estrutura técnica antes de alterar o projeto.
+> **Verificado contra o código em:** 2026-12-09.
+
+## 1. Visão em uma frase
+
+Monorepo Turborepo + Bun com uma API Nest.js (`apps/api`) e um cliente web React + Vite (`apps/app`) para gerenciar o ciclo de vida de agentes privados (criar, executar, atualizar, verificar).
+
+## 2. Estado atual (implementado)
+
+O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o consome (spec 0002). Execução e verificação de agentes ainda não existem.
+
+| Área                | Estado atual                                                                                 |
+| ------------------- | -------------------------------------------------------------------------------------------- |
+| Monorepo            | Turborepo + Bun workspaces (`apps/*`, `packages/*`)                                          |
+| API (`apps/api`)    | Nest.js 12 (ESM), módulos `agents` e `rag` em camadas (CRUD `/agents` e execução `/agents/:id/runs` com loop próprio e Mastra + OpenAI só como adaptador de uma chamada de modelo por iteração, ver ADR 0003 e ADR 0006), Zod, Drizzle/Postgres, Swagger em `/docs`, CORS configurável, Vitest (unit + e2e) |
+| Web (`apps/app`)    | React 19 + Vite 8 + Tailwind v4 + shadcn/ui, roteador mínimo próprio (`/` Agentes, `/rag` Base de conhecimento; ADR 0009), CRUD de agentes com interruptor ativo/inativo (lista e detalhe), execução (RUN) e histórico no detalhe, mascote decorativo Palmeirinha (`features/mascot`, spec 0006), Vitest + Testing Library |
+| Pacotes             | `packages/typescript-config` (base/nextjs/react-library)                                     |
+| Tools dos agentes   | Catálogo (`ToolRegistry`) + política de acesso (`ToolAccessPolicy`) consultados a cada run; tools `get_temperature` (Open-Meteo, sem chave), `ask_openai`, `run_command` (allowlist) e `web_search` (Tavily, ADR 0005); cada agente só usa as tools da sua lista `allowedTools` (ADR 0004) |
+| Base de conhecimento (RAG) | Módulo `rag` em camadas (`/rag`): ingestão de texto e arquivos `.md/.txt/.pdf/.doc/.docx`, chunking, embeddings OpenAI e **Pinecone Local** (Docker, só em memória) por REST; a tool `search_knowledge` dos agentes consulta a base por um port (spec 0011, ADR 0008) |
+| Cache dos agentes   | Módulo `cache` em camadas: **L1 Redis** (`ioredis`, Docker) e **L2 Postgres** (`cache_entries`/`cache_epochs`), por decorators sobre o `ReasoningModel` (namespace `llm`) e a busca da tool `search_knowledge` (namespace `knowledge`); invalidação por época; degrada sem falhar o run; `decisionSource` no passo (spec 0012, ADR 0010 e 0011) |
+| Banco de dados      | PostgreSQL via Drizzle (`DATABASE_URL`), migrations em `apps/api/drizzle/` (ver ADR 0001)     |
+| Autenticação        | Não configurada                                                                              |
+| Observabilidade     | Não configurada (há dependência `@nestjs/observe` no scaffold, sem setup de produto)         |
+| CI/CD               | Não verificado/configurado no repositório                                                    |
+
+### 2.1 Portas
+
+| Serviço            | Porta | Observação                                  |
+| ------------------ | ----- | ------------------------------------------- |
+| API (`apps/api`)   | 3002  | alvo do projeto (confirmar ao criar `main`) |
+| Web (`apps/app`)   | 5173  | padrão Vite; deve estar em `CORS_ORIGINS`   |
+
+> A API escuta em `process.env.PORT ?? 3002`. Origens permitidas por CORS: `CORS_ORIGINS` (lista separada por vírgula; default `http://localhost:5173`).
+
+### 2.2 Variáveis de ambiente
+
+> Na API, os scripts `dev`, `start`, `start:dev` e `start:debug` carregam `apps/api/.env` com `nest start --env-file .env` (arquivo ausente é ignorado). **Reinicie a API depois de editar o `.env`**: o watch não recarrega variáveis. `start:prod` não lê `.env`; em produção, defina as variáveis no ambiente.
+
+| Variável         | Onde      | Default                  | Observação                                         |
+| ---------------- | --------- | ------------------------ | -------------------------------------------------- |
+| `VITE_API_URL`   | `apps/app` | `http://localhost:3002`  | pública (vai para o bundle); ver `apps/app/.env.example` |
+| `DATABASE_URL`   | `apps/api` | —                        | obrigatória em runtime real; ver `apps/api/.env.example` |
+| `OPENAI_API_KEY` | `apps/api` | —                        | só servidor; necessária para rodar agentes (sem ela o run termina `failed`); nunca vai ao app nem a log |
+| `OPENAI_TOOL_MODEL` | `apps/api` | modelo padrão dos agentes | opcional; modelo da tool `ask_openai` |
+| `RUN_COMMAND_ALLOWLIST` | `apps/api` | vazio | executáveis liberados à tool `run_command`, por nome, separados por vírgula; vazio = nenhum |
+| `RUN_COMMAND_CWD` | `apps/api` | diretório temporário | diretório de trabalho do `run_command` |
+| `TAVILY_API_KEY` | `apps/api` | — | só servidor; chave da Tavily Search API usada pela tool `web_search` (sem ela a tool responde "não configurada") |
+| `PINECONE_CONTROLLER_URL` | `apps/api` | `http://localhost:5080` | opcional; controlador do Pinecone Local (o host do índice vem dele, 5081+) |
+| `PINECONE_API_KEY` | `apps/api` | `pclocal`              | opcional; o Pinecone Local aceita qualquer valor    |
+| `PINECONE_INDEX_NAME` | `apps/api` | `multi-agents-rag`   | opcional; índice criado sob demanda                 |
+| `RAG_EMBEDDING_MODEL` | `apps/api` | `text-embedding-3-small` | opcional; `text-embedding-3-large` também tem dimensão conhecida; usa `OPENAI_API_KEY` |
+| `CACHE_ENABLED`  | `apps/api` | `true`                   | `false` desliga o cache (sem Redis, sem época; as demais `CACHE_*`/`REDIS_URL` não são validadas) |
+| `REDIS_URL`      | `apps/api` | `redis://localhost:6379` | só servidor; pode ter senha: nunca logada nem devolvida; URL inválida impede a API de subir |
+| `CACHE_LLM_L1_TTL_SECONDS` / `CACHE_LLM_L2_TTL_SECONDS` | `apps/api` | `3600` / `86400` | inteiro ≥ 0; `0` desliga a camada; inválido impede a API de subir, nomeando a variável |
+| `CACHE_KNOWLEDGE_L1_TTL_SECONDS` / `CACHE_KNOWLEDGE_L2_TTL_SECONDS` | `apps/api` | `600` / `3600` | idem, para as buscas da tool `search_knowledge` |
+| `PORT`           | `apps/api` | `3002`                   |                                                    |
+| `CORS_ORIGINS`   | `apps/api` | `http://localhost:5173`  | origens do app, separadas por vírgula              |
+
+### 2.2.1 Loop do agente (spec 0008, ADR 0006)
+
+- `AgentLoop` (`application/agent-loop.ts`) roda, por iteração, **Perceber → Raciocinar → Agir → Observar → Iterar**. A fase Raciocinar é **uma** chamada ao port `ReasoningModel` (adapter `MastraReasoningModel`, `maxSteps: 1`, tools sem `execute`); quem valida a entrada, executa as tools (em sequência, máx. 5 por iteração) e decide parar é o loop.
+- Estado e transições ficam no domínio (`agent-loop-state.ts`, `run-trace.ts`): `idle → perceiving → reasoning → (acting → observing → perceiving…) → completed | failed`; transição fora da tabela lança `InvalidLoopTransitionError`. O objetivo (`goal`) é fixo e igual à entrada do run.
+- **Modo de execução** (`agents.execution_mode`, `loop` por padrão): `single_shot` faz **uma** chamada ao modelo, sem tools (o `RunAgentUseCase` entrega lista vazia, mesmo com `allowedTools`), e a resposta é a saída (1 iteração); pedido de tool nesse modo falha o run com `error`. `loop` é o comportamento descrito acima.
+- Paradas (`stopReason`): `goal_achieved`, `max_iterations` (5), `timeout` (60 s de **tempo ativo** para o run inteiro) e `error`; o modo de aprovação (§2.2.5) soma `rejected`, `approval_expired` e `interrupted`. Tool não liberada, entrada inválida ou erro de tool viram **observação** para o modelo, não falham o run.
+- Persistência: `agent_runs.goal/iterations/stop_reason` e `agent_run_steps` (um por iteração), gravados com o run numa transação. `GET /agents/:id/runs/:runId` devolve os passos; a lista não. Cada transição gera o log `agent.run.transition` (ids, estados, duração; sem conteúdo).
+
+### 2.2.2 Memória dos agentes (spec 0010, ADR 0007)
+
+- **Hard (longo prazo):** tabela `agent_memories` (`agent_id` com `ON DELETE CASCADE`, `key`, `content`, `source_run_id` sem FK, `created_at`, `updated_at`; única por `(agent_id, key)`). O agente grava e remove pelas tools `remember`/`forget` (catálogo, liberadas por `allowedTools`); o operador lê e remove por `GET /agents/:id/memories`, `DELETE /agents/:id/memories/:memoryId` e `DELETE /agents/:id/memories` (sem criar/editar, sem tela no app).
+- **Injeção:** o `RunAgentUseCase` lê as memórias **uma vez antes do loop e do tempo limite** (falha de leitura = `500`, nada gravado) e escolhe as mais recentes até 20 itens e 4 000 caracteres (prefixo por recência; `selectMemoriesToInject`). O `AgentLoop` as entrega em todas as iterações, logo após o objetivo, como mensagem `user` rotulada como **dado, não instrução**. Vale em `loop` e `single_shot` e nos runs encadeados (cada agente usa a sua). Memória gravada durante o run só aparece nos runs seguintes.
+- **Soft (curto prazo):** `RunNotes` (RAM) do run, escrito pela tool `note` (máx. 10 notas de até 500 caracteres) e reentregue a cada iteração (substitui, não acumula); descartado com o run, sem persistência e sem passar para runs encadeados.
+- **Limites** (`domain/memory.ts`): chave `^[a-z0-9][a-z0-9_-]*$` até 100; memória até 1 000 caracteres e 50 por agente; injeção até 20 itens e 4 000 caracteres. Acima do limite é recusa (observação `ok: false`), nunca truncamento. Conteúdo passa por `redactSecrets`.
+- `remember`/`forget` gravam na hora (fora da transação final do run): a memória sobrevive se o run falhar depois.
+- Limitação conhecida: memória externa (ex.: resultado de `web_search`) pode induzir o agente a gravar instruções que voltam em runs futuros; ver ADR 0007.
+
+### 2.2.3 Base de conhecimento (spec 0011, ADR 0008)
+
+- **Pinecone Local** sobe com `docker compose up -d` (serviço `pinecone`, portas 5080–5090). Dados **só em memória**: recriar o container apaga tudo. A API sobe sem ele; `/rag` responde `503` e a tool `search_knowledge` devolve "Base de conhecimento indisponível no momento." até ele subir.
+- `POST /rag/sources/text` (`{ name?, text ≤ 200 000 }`), `POST /rag/sources/file` (multipart `file` ≤ 10 MiB, `name?`), `GET /rag/sources`, `DELETE /rag/sources/:id` (`204`/`404`) e `POST /rag/search` (`{ query ≤ 500, topK 1..10 }`). Erros: `400` validação, `413` tamanho, `415` tipo/assinatura, `422` sem texto aproveitável (PDF escaneado, protegido, vazio), `502` falha da OpenAI/Pinecone, `503` base fora do ar ou `OPENAI_API_KEY` ausente.
+- Fonte = vetores `<sourceId>#<n>` com metadados em cada trecho (sem tabela); trecho `#0` gravado por último; lista derivada dos ids `…#0`; remoção por prefixo. Trechos de 500 caracteres com sobreposição de 80.
+- O módulo `agents` acessa a busca pelo port `KnowledgeSearch`; a tool `search_knowledge` (`{ query ≤ 300, topK 1..5 }`) entrega só trechos que cabem no limite de texto de passo (§2.2.1).
+- `app.config.ts` (`configureApp`) registra o pipe global e eleva o limite do corpo JSON do app inteiro para 2 MiB (ADR 0008, decisão 10); `main.ts` e os e2e usam a mesma função.
+
+### 2.2.4 Cache de duas camadas (spec 0012, ADR 0010 e 0011)
+
+- **Onde:** `apps/api/src/modules/cache` (domain: chave, config, circuito, *single-flight*; application: `TwoLayerCacheService`, `EpochRegistry`, portas; infrastructure: `RedisCacheLayer` + `RedisConnection` (L1), `DrizzleCacheLayer` + `DrizzleEpochStore` (L2); interface: `DELETE /cache`). `agents` e `rag` só veem as portas `TwoLayerCache`, `CacheInvalidator` e `CacheClearer`.
+- **Decorators:** `REASONING_MODEL` = `CachedReasoningModel(REASONING_MODEL_ORIGIN)`; `KNOWLEDGE_SEARCH` = `CachedKnowledgeSearch(KNOWLEDGE_SEARCH_ORIGIN)`. `POST /rag/search` não passa pelo cache. Os e2e antigos substituem `REASONING_MODEL` (e por isso não passam pelo decorator); os de cache substituem os tokens `*_ORIGIN` e as camadas.
+- **Fluxo:** L1 → L2 (promove ao L1) → origem; grava nas duas. Só sucesso é guardado; guarda a **resposta**, nunca o prompt. Chave = SHA-256 do JSON canônico com namespace, época, versão do formato e a entrada (§ ADR 0010, decisão 5).
+- **Invalidação:** época por namespace (`cache_epochs`, espelhada na memória); ingerir ou remover fonte (`SourceIngestionService`, `DeleteSourceUseCase`) incrementa a de `knowledge` **depois** de terminar; `DELETE /cache?namespace=llm|knowledge` (sem `namespace` = todos; `204`/`400`/`503`) faz o mesmo à mão. Remover um agente apaga o L2 dele (`cache_entries.agent_id` com `ON DELETE CASCADE`).
+- **Degradação:** operação com tempo limite (L1 200 ms, L2 500 ms), circuito de 3 falhas seguidas por 30 s por camada, época desconhecida = namespace sem cache; nada disso falha nem atrasa o run. Entrada máxima 65 536 bytes; expurgo oportunista do L2 (600 s, lote de 500).
+- **Redis (L1):** `docker compose up -d` (serviço `redis`, `redis:7-alpine`, sem persistência, 128 MiB, `volatile-lru`). A API sobe sem ele.
+- **Passo do run:** `decisionSource` (`provider` | `cache`) em `agent_run_steps.decision_source`, na resposta de `GET/POST /agents/:id/runs…` e no app ("Decisão do cache"); a lista `GET /agents/:id/runs` não muda.
+- **Limitação conhecida:** recriar o Pinecone Local não invalida o `knowledge` (expira pelo TTL ou por `DELETE /cache`); com mais de uma instância da API o espelho em memória da época não é invalidado entre processos.
+
+### 2.2.5 Modo de aprovação (spec 0013, ADR 0012)
+
+- **O que é:** `agents.requires_approval` (boolean, `false` por padrão; `PATCH /agents/:id` com `{ requiresApproval }` e interruptor "Exigir aprovação" no app). Com ele ligado, **nenhuma tool executa** sem o operador aprovar o que o modelo propôs. Vale para todas as tools, é por iteração e vale só para runs novos (`agent_runs.requires_approval` guarda o valor do início do run).
+- **Fluxo:** o `AgentLoop` classifica as chamadas antes de executar; recusas por regra viram observação e não pausam. Havendo chamada executável, o passo grava a proposta (entrada **já validada** pelo schema da tool, que é o que vai ao `execute`) com `approval.status = pending`, o loop vai a `awaiting_approval` e o run fica `status = awaiting_approval`, `stopReason = null`, sem `output`/`error`. `POST /agents/:id/runs` devolve esse run (`201`).
+- **Decisão:** `POST /agents/:id/runs/:runId/approve` executa exatamente o proposto e responde (`200`) com o próximo desfecho, terminal ou nova pausa; `POST …/reject` (corpo opcional `{ reason? }`, até 500 caracteres) termina o run como `failed`/`rejected`. Erros: `400` ids/corpo, `404` agente/run, `409` "Este run não está aguardando aprovação." (já decidido, expirado ou interrompido) e, só no approve, `409` "Ative o agente para aprovar o run.".
+- **Onde vive:** `RunSession` (loop em memória, `application/run-session.ts`), `PendingApprovals` (registro, `take` atômico, expiração de 24 h), `RunExecutor` (orquestração compartilhada com `RunAgentUseCase`), `ApproveRunUseCase`/`RejectRunUseCase`, `PendingRunsReconciler` (na subida marca pendentes como `interrupted`), `ActiveTimeBudget` (o tempo de espera não conta nos 60 s) e `RunsRepository.update` (*compare-and-set* em `status = 'awaiting_approval'`). O loop pausado **não sobrevive a reinício**.
+- **Estados do passo (`approval.status`):** `pending`, `approved`, `rejected`, `expired`, `interrupted`; `null` quando o agente não exigia aprovação. Cadeia (trigger `agent`) só dispara quando o run termina `completed`.
+- **Limitação de segurança:** a aprovação é revisão humana, **não** fronteira de segurança (uma tool sensível aprovada tem os mesmos poderes de antes) e o produto não tem autenticação. Com mais de uma instância da API, só a instância que criou o pendente consegue decidi-lo.
+
+### 2.3 Tools dos agentes
+
+- Cada tool é um `AgentTool` (`id`, `description`, `inputSchema` Zod, `execute`) em `apps/api/src/modules/agents/infrastructure/tools/`, registrada no `StaticToolRegistry`. `id` só com letras, números, `_` e `-`.
+- A cada run, o `RunAgentUseCase` lista **todas** as tools do catálogo e entrega ao `AgentLoop` só as que `ToolAccessPolicy.canUse(agent, toolId)` libera. `AgentAllowedToolsPolicy` libera só as de `agent.allowedTools` (coluna `agents.allowed_tools`, vazia por padrão = nenhuma). `POST/PATCH /agents` validam os ids contra o catálogo (`400` se desconhecido) e `GET /tools` devolve o catálogo `[{ id, description, sensitive }]` para o formulário.
+- `get_temperature`: `{ latitude, longitude }` → temperatura atual via `https://api.open-meteo.com/v1/forecast` (timeout 10 s, sem chave). Dependência de serviço público externo.
+- `ask_openai`: `{ prompt, system? }` → texto de um modelo da OpenAI via Mastra, com `OPENAI_API_KEY` e `OPENAI_TOOL_MODEL` do servidor (2 048 tokens, timeout 45 s, sem retry).
+- `run_command` (`sensitive`): `{ command, args? }` → executa **sem shell** (`spawn`) só executáveis da `RUN_COMMAND_ALLOWLIST`, shells sempre negados, ambiente mínimo, timeout 30 s, saída limitada. Não é sandbox: interpretadores liberados equivalem a execução arbitrária.
+- `web_search`: `{ query, maxResults? }` → título, URL e trecho via `POST https://api.tavily.com/search` (chave em `Authorization: Bearer`, `max_results`, `search_depth: basic`) atrás do port `WebSearchProvider`; timeout 10 s, sem retry. Plano gratuito de 1 000 créditos/mês; 429/432/433 viram "limite de uso atingido". A chave fica só no servidor e nunca entra em mensagem ou log. Os resultados **não vêm do Google**: o `fetch` direto a `google.com/search` devolve só a página "habilite o JavaScript" e a Custom Search API do Google está fechada a novos clientes (ADR 0005).
+- **Trigger `agent`:** ao fim de um run `completed` de A, o `RunAgentUseCase` dispara B (destino ativo) em segundo plano, com a saída de A (até 10 000 caracteres) como entrada; run com `origin: 'agent'` e `triggeredByRunId`; profundidade máxima 5, sem ciclos (validado ao salvar). Em processo, sem fila: um restart perde cadeias em andamento.
+- `search_knowledge` (`{ query, topK? }`): busca por similaridade na base de conhecimento (§2.2.3); não sensível; o conteúdo devolvido é dado, não instrução. É **tool prioritária** (`AgentTool.callFirst`): se estiver liberada ao agente e o modo for `loop`, o loop passa `forcedToolId` ao modelo na **1ª iteração** (Mastra `toolChoice: { type: 'tool', toolName }`), então o agente nunca responde sem consultar a base; depois o modelo volta a escolher livremente. Em `single_shot` não há tools, logo não há consulta.
+- `remember` (`{ key, content }`), `forget` (`{ key }`) e `note` (`{ key, content }`): memória dos agentes (§2.2.2). Recebem no `AgentToolContext` o `agentId`, o `runId` e o `RunNotes` do run; agem sempre sobre o agente dono do run. O `StaticToolRegistry` recebe o `MemoriesRepository` por injeção.
+- Mensagens de erro de tool vão ao modelo: nunca incluir segredo. Testes injetam `fetch` falso (sem rede).
+
+## 3. Stack
+
+### 3.1 Instalada / presente no repo
+
+- **Monorepo:** Turborepo ^2.11, Bun 1.4.4 (workspaces)
+- **Linguagem:** TypeScript (strict)
+- **API:** NestJS ^12 (`@nestjs/common/core/platform-express`), ESM (`"type": "module"`)
+- **Cache (API):** `ioredis` ^6 (L1 Redis, ADR 0011) e o Postgres já existente (L2)
+- **Testes (API):** Vitest ^4, Supertest, `@nestjs/testing`
+- **Web:** React ^19, Vite ^8, TypeScript, Tailwind CSS ^4, shadcn/ui (`radix-ui`), TanStack Query ^5, Zod ^4, Sonner, IBM Plex (`@fontsource`); sem roteador (página única) — ver ADR 0002
+- **Testes (Web):** Vitest ^5, Testing Library, jsdom
+- **Lint/format:** OXLint + OXFmt (raiz); `apps/api` ainda traz Prettier no scaffold (avaliar unificação)
+- **Hooks:** lefthook + lint-staged
+
+### 3.2 Alvo (planejada, ainda não instalada)
+
+- **Roteamento (web):** a definir quando houver uma segunda tela (ex.: TanStack Router / React Router)
+- **Contrato compartilhado app↔api:** hoje duplicado (tipos e Zod no app); avaliar pacote `@repo/contracts`
+- **Autenticação:** a definir (depende do modelo de uso)
+
+## 4. Arquitetura-alvo
+
+### 4.1 Limites entre partes
+
+```text
+apps/app  (React + Vite, browser)
+  -> chama HTTP/JSON
+apps/api  (Nest.js, servidor)
+  -> aplica regras de domínio
+  -> persiste/consulta dados
+  -> executa/verifica agentes (ou delega)
+```
+
+- O cliente **nunca** acessa banco ou segredo diretamente; tudo passa pela API.
+- Segredos (chaves de provedor, tokens) ficam só no servidor.
+- Contratos HTTP entre `app` e `api` são explícitos (DTO/schema) e versionados quando necessário.
+
+### 4.2 Backend: camadas + vertical slices
+
+Organizar por domínio, não por tipo técnico global. Cada domínio (ex.: `agents`, `executions`, `verifications`) segue:
+
+```text
+apps/api/src/modules/<dominio>/
+  <dominio>.module.ts
+  domain/                  # entidades, regras, erros, ports
+  application/
+    use-cases/             # um caso de uso por fluxo
+  infrastructure/          # repositórios/adapters (banco, provedor, fila)
+  interface/
+    http/                  # controllers/handlers + DTOs
+```
+
+Regras:
+- Dependências apontam para dentro: `interface -> application -> domain`; `infrastructure` implementa ports.
+- Controller/handler fino: valida entrada, chama um caso de uso, mapeia saída/erro.
+- Domínio não importa Nest/HTTP/SDK/banco.
+- Código compartilhado só em `modules/shared` quando estável e usado por 2+ módulos.
+
+> Nota: o scaffold atual está "flat" (`app.controller/service/module`). Ao iniciar o primeiro domínio, migrar para a estrutura em módulos.
+
+### 4.3 Frontend: composição (implementado)
+
+```text
+apps/app/src/
+  components/ui/           # componentes shadcn/ui (código do projeto)
+  features/<dominio>/      # types, api, hooks, form e components da feature
+  lib/                     # api-client, config, format, utils
+  routes/                  # composição de páginas (agents-page, rag-page, not-found-page)
+  app.tsx                  # escolhe a página pelo caminho (ADR 0009)
+  main.tsx
+```
+
+- Páginas/rotas compõem; regra de negócio fica na API ou em função pura testável.
+- `features/runs/`: histórico e execução de runs. `types.ts` (schemas Zod do run, do passo e rótulos pt-BR com fallback para valor desconhecido), `api.ts`, `hooks.ts` (detalhe do run em query própria, `["run-detail", …]`, `staleTime` infinito e semeada pelo `POST`) e `components/` (`runs-list`, `run-agent-card`, `run-steps-sheet` com o painel "Passos do run" aberto sobre o detalhe do agente, `run-step-item`, `run-parts`). Spec 0009. O passo decidido pelo cache mostra o selo de texto "Decisão do cache" (`decisionSource`, spec 0012); resposta sem o campo é lida como `provider`. Spec 0013: run `awaiting_approval` mostra o selo "Aguardando aprovação" (ponto vazado + texto), o botão vira "Revisar" e o painel de passos abre com `run-approval-panel` (tools propostas com descrição, aviso "Sensível" e entrada; motivo opcional; "Aprovar e executar"/"Rejeitar"); `useApproveRun`/`useRejectRun` atualizam o detalhe e a lista e revalidam em `404`/`409`; o detalhe de run pendente nunca fica em cache (`staleTime` 0). O interruptor "Exigir aprovação" (`AgentApprovalSwitch`) fica na lista, no detalhe e no formulário.
+- `features/rag/`: base de conhecimento (spec 0011). `types.ts` (schemas Zod, limites e validação de arquivo no cliente), `api.ts` (JSON e multipart), `hooks.ts` e `components/` (`text-source-form`, `file-sources-uploader` com envio **um por vez** e status por arquivo, `sources-list`, `delete-source-dialog`, `search-panel`). `lib/router.tsx` é o roteador mínimo e `components/app-header.tsx` o cabeçalho com o menu (ADR 0009).
+- `features/mascot/`: Palmeirinha (spec 0006). `behavior.ts` (máquina de estados pura), `events.ts` (barramento de eventos nomeados que os hooks de agentes e runs emitem), `preference.ts` (mostrar/esconder em `localStorage`, `useSyncExternalStore`) e `components/`. Só `apps/app`; sem API nem dependência nova. Persistência apenas da preferência de ocultar (`multi-agents:mascot`); posição do mouse não é guardada nem enviada a lugar nenhum.
+- TanStack Query para dados remotos (cache, loading/erro, mutations).
+- Componentes reutilizáveis em `packages/ui` quando houver repetição real (hoje ficam em `apps/app/src/components/ui`).
+
+### 4.4 Observabilidade (alvo)
+
+- Logs estruturados com contexto (operação, ids, duração, resultado), sem segredos/PII.
+- Erros com código estável e mapeamento HTTP consistente.
+- Métricas mínimas: latência, taxa de erro, contagem de execuções/verificações.
+- Definir ferramenta (ex.: OpenTelemetry/NestJS Observe) por ADR antes de instrumentar.
+
+## 5. Decisões já tomadas
+
+| Decisão           | Valor                                           | Fonte                      |
+| ----------------- | ----------------------------------------------- | -------------------------- |
+| Monorepo          | Turborepo + Bun workspaces                      | `package.json`, `turbo.json` |
+| API               | NestJS 12, ESM, TypeScript                      | `apps/api/package.json`    |
+| Teste da API      | Vitest (+ Supertest para e2e)                   | `apps/api/package.json`    |
+| Lint/format raiz  | OXLint + OXFmt                                  | `package.json`             |
+| Cliente web       | React + Vite + Tailwind + shadcn/ui, TanStack Query | `.adrs/0002-*`         |
+| Persistência      | PostgreSQL + Drizzle                            | `.adrs/0001-*`             |
+
+## 6. Dúvidas e lacunas conhecidas
+
+- `apps/api` usa Prettier/ESLint no scaffold? (há `format` com prettier no package) — alinhar com OXLint/OXFmt da raiz.
+- Execução e verificação de agentes ainda não existem (só a definição é gerenciada). Run pendente de aprovação não sobrevive a reinício da API e só é decidido na instância que o criou (ADR 0012).
+- Migrations não foram validadas contra um Postgres real; não há Docker/infra local versionada.
+- O app duplica o default de modelo (`gpt-4.1-mini`) e as regras de validação da API.
+- O bundle do app tem ~506 kB (aviso do Vite); avaliar code splitting.
+- Sem autenticação/autorização definida.
+- Sem convenção de versionamento de API (ex.: `/api/v1`) formalizada em código.
+
+## 7. Regras ao evoluir a arquitetura
+
+- Registre decisão estrutural em ADR (`.adrs/`).
+- Prefira a solução mais simples que atenda o fluxo atual.
+- Não introduza fila/worker/microserviço antes de necessidade comprovada.
+- Mantenha o contrato entre `app` e `api` explícito e tipado.
+- Ao alterar contrato, portas ou variáveis entre `app` e `api`, atualizar este documento, `AGENTS.md` e `DEVELOPMENT.md` no mesmo PR/tarefa.

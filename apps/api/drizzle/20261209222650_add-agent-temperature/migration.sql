@@ -1,0 +1,2 @@
+ALTER TABLE "agents" ADD COLUMN "temperature" numeric(2,1) DEFAULT '1' NOT NULL;--> statement-breakpoint
+ALTER TABLE "agents" ADD CONSTRAINT "agents_temperature_range" CHECK ("temperature" >= 0.1 and "temperature" <= 2);

@@ -1,0 +1,67 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f9b04a61-b875-4487-ad47-74b7cdb9fd86",
+  "prevIds": [
+    "dd3d708f-3677-4543-925c-3f6642e85294"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "run_status"
+      ],
+      "writes": [
+        "s|enum|public.run_status"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "run_stop_reason"
+      ],
+      "writes": [
+        "s|enum|public.run_stop_reason"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"run_status\"]",
+      "set": {
+        "values": [
+          "completed",
+          "failed",
+          "awaiting_approval"
+        ]
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"run_stop_reason\"]",
+      "set": {
+        "values": [
+          "goal_achieved",
+          "max_iterations",
+          "timeout",
+          "error",
+          "rejected",
+          "approval_expired",
+          "interrupted"
+        ]
+      }
+    }
+  ]
+}

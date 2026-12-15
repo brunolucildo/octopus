@@ -1,0 +1,77 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "dd3d708f-3677-4543-925c-3f6642e85294",
+  "prevIds": [
+    "731dc0db-0573-49b2-bb78-b84991a79f26"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "run_step_decision_source"
+      ],
+      "writes": [
+        "s|enum|public.run_step_decision_source",
+        "n|enum|public.run_step_decision_source",
+        "e|enum|public.run_step_decision_source",
+        "n|type|public.run_step_decision_source"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_run_steps",
+        "decision_source"
+      ],
+      "writes": [
+        "s|col|public.agent_run_steps.decision_source",
+        "n|col|public.agent_run_steps.decision_source",
+        "e|col|public.agent_run_steps.decision_source"
+      ],
+      "reads": [
+        "n|tbl|public.agent_run_steps",
+        "n|sch|public",
+        "n|enum|public.run_step_decision_source"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "run_step_decision_source",
+        "values": [
+          "provider",
+          "cache"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "decision_source",
+        "type": "run_step_decision_source",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'provider'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+# Design
+
+> **Público:** quem cria ou revisa UI.
+> **Status:** direção visual definida e implementada em `apps/app` (ADR 0002). Tokens e componentes: `DESIGN_SYSTEM.md`.
+
+## 1. Princípios
+
+1. **Clareza** acima de enfeite — o produto é operacional (gerenciar agentes).
+2. **Acessibilidade por padrão** (WCAG 2.2 AA).
+3. **Consistência** via tokens/componentes compartilhados.
+4. **Responsivo** (mobile → desktop).
+
+## 2. Direção visual
+
+- **Dark-first técnico:** tema escuro é o padrão (`color-scheme: dark`, `theme-color` igual ao fundo). Não há tema claro neste corte.
+- **Um acento só:** teal `#46D9C0` para ação principal, foco e itens ativos. O resto é neutro azul-ardósia.
+- **Dado literal em mono:** modelo, endpoint, cron e id usam IBM Plex Mono; texto e títulos usam IBM Plex Sans.
+- **Lista em linhas, não em cartões:** o produto é operacional; cabeçalho de colunas em telas largas e linha empilhada no mobile.
+- **Estado nunca só por cor:** status é ponto + texto (`Ativo`/`Inativo`).
+- **Movimento só como resposta a uma ação** (abrir painel, confirmar), reduzido com `prefers-reduced-motion`. **Única exceção:** a Palmeirinha (abaixo), que anda sozinha por ser um mascote decorativo.
+- **Mascote Palmeirinha (spec 0006):** porquinho verde humanoide (anda em pé, de camisa verde com folha de palmeira, short e tênis claros; desenho original, sem escudo nem marca de clube), pequeno e fofo, que anda na borda inferior da janela, acompanha o cursor com os olhos, reage a rodar/criar/remover agente e persegue o cursor quando o mouse fica mais de 10 s parado. É só decoração e não faz parte da marca:
+  - nunca bloqueia clique, foco ou leitura (`pointer-events: none`, `aria-hidden`, abaixo de painéis e diálogos);
+  - pode ser escondido pelo botão "Esconder a Palmeirinha" no cabeçalho (preferência em `localStorage`), o que atende ao critério WCAG 2.2.2 (pausar, parar, ocultar);
+  - com `prefers-reduced-motion` ou sem mouse não anda nem persegue (os olhos ainda seguem o cursor, se houver mouse).
+
+## 2.1 Navegação
+
+- Cabeçalho comum (`AppHeader`) com a marca, o menu principal (`<nav aria-label="Principal">`: Agentes e RAG; página atual marcada com `aria-current="page"`, sublinhado e fundo, nunca só por cor) e as ações da página à direita. No mobile o menu quebra para a linha de baixo.
+- Ao navegar, o foco vai para o `<main id="conteudo">` e o título do documento muda (`Base de conhecimento · Multi-Agents`).
+- `/rag`: aviso de dados em memória, "Colar texto" e "Enviar arquivos" lado a lado em telas largas, lista de fontes (estados carregando, vazio, erro com dica do Docker no 503), remoção com confirmação e "Testar a busca".
+
+## 3. Regras mínimas
+
+- Validar contraste e navegação por teclado.
+- `prefers-reduced-motion` respeitado.
+- Não usar cor como único indicador de estado.
+- Textos de interface em pt-BR (`lang="pt-BR"`), datas e números via `Intl`.
+- Alvos de toque ≥ 36px; sem overflow horizontal em 375px; texto longo quebra (`wrap-anywhere`) ou trunca com intenção.
+- Foco devolvido ao elemento de origem quando um painel ou diálogo fecha.
+- Dado literal (modelo, id, endpoint) com `translate="no"`.
+- Formulário alterado pede confirmação antes de descartar e avisa ao sair da página (`beforeunload`).
+
+## 4. Pendências
+
+- Tema claro (se necessário) e eventual marca/logo.
+- Padrões para estados de execução/verificação (sucesso, falha, em andamento): sucesso/falha de run e de tool já usam ponto + texto (`OutcomeBadge`, spec 0009); falta o estado "em andamento" (o run é síncrono) e a verificação de agentes.
+- Deep link para o agente aberto (hoje a URL não muda).

@@ -1,0 +1,2 @@
+CREATE TYPE "run_step_decision_source" AS ENUM('provider', 'cache');--> statement-breakpoint
+ALTER TABLE "agent_run_steps" ADD COLUMN "decision_source" "run_step_decision_source" DEFAULT 'provider'::"run_step_decision_source" NOT NULL;

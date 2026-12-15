@@ -1,0 +1,1 @@
+ALTER TABLE "agents" ADD COLUMN "model" text DEFAULT 'gpt-4.1-mini' NOT NULL;

@@ -1,0 +1,2 @@
+ALTER TABLE "agent_runs" ADD COLUMN "triggered_by_run_id" uuid;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD CONSTRAINT "agent_runs_triggered_by_run_id_agent_runs_id_fkey" FOREIGN KEY ("triggered_by_run_id") REFERENCES "agent_runs"("id") ON DELETE SET NULL;

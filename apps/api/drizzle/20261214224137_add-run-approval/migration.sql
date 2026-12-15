@@ -1,0 +1,6 @@
+ALTER TABLE "agent_run_steps" ADD COLUMN "approval" jsonb;--> statement-breakpoint
+ALTER TABLE "agent_runs" ADD COLUMN "requires_approval" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "agents" ADD COLUMN "requires_approval" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_runs" ALTER COLUMN "stop_reason" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "agent_runs" DROP CONSTRAINT "agent_runs_outcome_consistent", ADD CONSTRAINT "agent_runs_outcome_consistent" CHECK (("status" = 'completed' and "output" is not null and "error" is null) or ("status" = 'failed' and "error" is not null and "output" is null) or ("status"::text = 'awaiting_approval' and "output" is null and "error" is null));--> statement-breakpoint
+ALTER TABLE "agent_runs" DROP CONSTRAINT "agent_runs_stop_reason_consistent", ADD CONSTRAINT "agent_runs_stop_reason_consistent" CHECK (("status" = 'completed' and "stop_reason" is not null and "stop_reason" = 'goal_achieved') or ("status" = 'failed' and "stop_reason" is not null and "stop_reason" <> 'goal_achieved') or ("status"::text = 'awaiting_approval' and "stop_reason" is null));

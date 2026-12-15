@@ -1,0 +1,155 @@
+# Desenvolvimento
+
+> **Público:** qualquer pessoa ou agente que altere código.
+> Aplique estas regras em toda mudança. Elas complementam `ARCHITECTURE.md` (estrutura) e `QA.md` (validação).
+
+## 1. Princípios
+
+| Princípio              | Como aplicar                                                                                              |
+| ---------------------- | --------------------------------------------------------------------------------------------------------- |
+| **KISS**               | A solução mais simples que atende ao requisito. Sem abstração preventiva.                                 |
+| **DRY**                | Não duplique **conhecimento**: regra de negócio, validação, contrato e configuração vivem em um só lugar. |
+| **WET (com critério)** | Duas ocorrências concretas podem ficar separadas até o conceito ficar claro. Abstração errada custa mais. |
+| **SOLID**              | Responsabilidades pequenas, dependência de interfaces (ports), sem acoplamento a detalhes.                |
+| **Clean Code**         | Nomes que revelam intenção, funções curtas, sem comentários óbvios, sem código morto.                     |
+
+## 2. Arquitetura de código
+
+### 2.1 Backend (`apps/api`)
+
+Organizar por domínio em fatias verticais (ver `ARCHITECTURE.md` §4.2):
+
+| Camada           | Contém                                                  | Não contém                |
+| ---------------- | ------------------------------------------------------- | ------------------------- |
+| `domain`         | Entidades, value objects, regras, ports, erros tipados  | Framework, HTTP, SQL, SDK |
+| `application`    | Casos de uso, orquestração                              | Detalhes de banco ou HTTP |
+| `infrastructure` | Repositórios, clients, adapters, SDKs                   | Regra de negócio          |
+| `interface`      | Controllers/handlers, DTOs, presenters, mapeamento HTTP | Acesso direto a recurso   |
+
+Dependências apontam para dentro: `interface -> application -> domain`; `infrastructure` implementa ports.
+
+Regras práticas:
+- Controller/handler fino: recebe DTO, chama **um** caso de uso, devolve resposta.
+- Valide entrada na fronteira (DTO/schema) antes do caso de uso.
+- Erro de domínio é mapeado para HTTP na interface; não vaze stack trace.
+- Toda integração externa tem timeout, erro tipado e comportamento de falha definido.
+
+### 2.2 Frontend (`apps/app`)
+
+- `routes/` (ou páginas) compõem; não concentram regra de negócio.
+- `features/<dominio>/` contém componentes, hooks e chamadas da feature.
+- `lib/` contém client HTTP/config/utilitários compartilhados.
+- TanStack Query para dados remotos; não use `useEffect` para busca inicial.
+- Nenhum segredo/credencial em código cliente; só `VITE_*` entra no bundle (e é público).
+- O cliente não fala com banco/serviço interno diretamente: tudo passa pela API.
+- Toda chamada HTTP passa por `lib/api-client.ts` (base URL, JSON, `ApiError`, falha de rede); a resposta é validada com Zod.
+- Alias `@/` aponta para `src/`. Componentes shadcn importam `cn` de `@/lib/utils`.
+- Formulários: validar no cliente só o que a API também valida e sempre mostrar o erro devolvido por ela; edição envia só os campos alterados.
+- Radix: `Sheet`/`AlertDialog` controlados sem `Trigger` perdem o foco ao fechar; devolva o foco com `onCloseAutoFocus` (ver `agents-page.tsx`).
+
+## 3. TypeScript
+
+- `strict` ligado. Não relaxe.
+- Proibido `any`. Use `unknown` e estreite o tipo.
+- Prefira uniões discriminadas a flags booleanas ambíguas.
+- Use `import type` para tipos.
+- Evite `as` e `!`; quando inevitável, comente a invariante.
+- Valide dados externos na fronteira (HTTP, env, arquivo, resposta de provedor).
+- Tipos de domínio não importam tipos de framework.
+
+## 4. API (Nest.js)
+
+- Siga as convenções do NestJS 12 do projeto (`apps/api/AGENTS.md`).
+- ESM: imports relativos terminam em `.js`; use `import.meta.dirname` (não `__dirname`).
+- Prefira os pacotes first-party do Nest quando o problema se encaixar (config, validation, swagger, etc.), antes de adicionar lib paralela.
+- Validação pode usar Standard Schema (`@Body({ schema })`) conforme a doc do Nest 12.
+- Não use `console.log` em código de produto; use logger estruturado.
+
+## 5. Dados (quando houver banco)
+
+- Migrations versionadas; schema não é alterado "na mão" em produção.
+- SQL parametrizado; nunca concatenar valor em query.
+- Acesso a dados em `infrastructure`, atrás de port.
+- Não logue segredo, token, chave de provedor ou conteúdo sensível.
+- Defina retenção para execuções/logs de agente.
+
+## 6. Erros, logs e observabilidade
+
+- Logs estruturados com operação, identificadores seguros, duração e resultado.
+- Não logue segredos, tokens, chaves, headers de autorização ou payload sensível.
+- Falha em execução/verificação de agente não deve derrubar o processo inteiro sem tratamento; registre e retorne erro claro.
+- Erros para o cliente: mensagem útil, código estável, sem stack trace.
+
+## 7. Acessibilidade e responsividade (UI)
+
+- WCAG 2.2 AA como piso.
+- Todo componente interativo funciona por teclado e tem foco visível.
+- Inputs com label; erros em texto; imagens com `alt`.
+- Layout validado em 375px, 768px e 1280px.
+- Respeitar `prefers-reduced-motion`.
+
+## 8. Testes
+
+Abordagem orientada a comportamento (TDD quando fizer sentido): escreva/ajuste o teste junto da mudança.
+
+| Nível      | Ferramenta         | Onde vive (convencão)                 |
+| ---------- | ------------------ | ------------------------------------- |
+| Unitário   | Vitest             | `apps/*/src/**/*.spec.ts(x)`          |
+| Componente/página | Vitest + Testing Library + jsdom | `apps/app/src/**/*.spec.tsx` |
+| Integração | Vitest + Supertest | `apps/api/test/*.int-spec.ts` (a definir) |
+| E2E        | Vitest/Playwright  | `apps/api/test/*.e2e-spec.ts`, `e2e/` (a definir) |
+
+Regras:
+- Teste comportamento observável, não detalhe interno.
+- Nomes descrevem cenário e resultado.
+- Não depender de rede externa, dado real ou ordem de execução.
+- Bug corrigido ganha teste de regressão.
+- Não invente comando de teste: use os scripts reais do `package.json`.
+- Migrations com valor novo de enum (spec 0013, ADR 0012): `ALTER TYPE … ADD VALUE` não pode ser usado na mesma transação em que o valor nasce (nem num `CHECK`), e o `drizzle-kit migrate` roda todas as pendentes numa transação só: num `CHECK`, compare `coluna::text = 'valor'` em vez do literal do enum. Teste migration contra uma **cópia do banco existente** (`pg_dump`), não só contra um banco vazio nem arquivo a arquivo no `psql`. `CHECK` sobre coluna anulável precisa de `is not null` explícito: `NULL = 'x'` é `NULL` e o Postgres aceita. Confira migration nova num banco descartável (`create database …`), nunca no de desenvolvimento.
+- Runs em memória (spec 0013): estado que o processo perde ao reiniciar (loop pausado) precisa de reconciliação na subida e de teste com `vi.useFakeTimers()` para prazos; mock de modelo em teste de dois runs decide pelo histórico, não por fila global.
+
+## 9. Dependências
+
+- Instale no workspace consumidor, não na raiz, salvo ferramenta global do monorepo.
+- Justifique dependência nova (problema, alternativa, custo).
+- Prefira o que já existe no stack.
+- Não atualize versões fora do escopo.
+- Dependências da base de conhecimento (spec 0011, ADR 0008), em `apps/api`: `unpdf` (PDF), `mammoth` (`.docx`) e `word-extractor` (`.doc`; declaração de tipos em `src/types/word-extractor.d.ts`). Pinecone e OpenAI são acessados por `fetch`, sem SDK.
+- Dependência do cache (spec 0012, ADR 0011), em `apps/api`: `ioredis` (cliente do L1 Redis, atrás da interface `RedisClientLike`).
+
+### 9.1 Serviços locais
+
+- `docker compose up -d` (raiz) sobe o Pinecone Local (portas 5080–5090, **dados só em memória**) e o Redis do cache (`redis:7-alpine`, porta 6379, sem persistência, 128 MiB, `volatile-lru`); `docker compose down` os encerra e apaga a base. Sem o Redis a API sobe e o cache degrada para o Postgres; `CACHE_ENABLED=false` desliga o cache. Aplique as migrations novas com `bun run --filter=api db:migrate`. Com `OPENAI_API_KEY` em `apps/api/.env`, a ingestão em `/rag` gera embeddings reais. Sem o container a API sobe normalmente e `/rag` responde `503`.
+- Em hospedagem estática do app, configure fallback para `index.html` (rotas `/rag` etc.; ADR 0009).
+
+## 10. Definição de pronto
+
+Uma mudança só está pronta quando:
+
+- [ ] O comportamento solicitado funciona e o escopo não foi extrapolado.
+- [ ] `bun run lint` passa.
+- [ ] `bun run check-types` passa.
+- [ ] `bun run build` passa (quando a mudança afeta build).
+- [ ] `bun run test` passa (e testes de integração/E2E quando existirem/aplicáveis).
+- [ ] Testes foram adicionados/atualizados quando há comportamento novo.
+- [ ] UI validada para acessibilidade e responsividade (quando aplicável).
+- [ ] Nenhum segredo ou artefato gerado foi commitado.
+- [ ] Plano/ADR/`.docs` atualizados quando aplicável.
+- [ ] O relatório final lista comandos realmente executados.
+
+## 11. Anti-padrões proibidos
+
+- `any`, `@ts-ignore` e `eslint-disable` sem justificativa.
+- Regra de negócio em controller/handler ou componente de página.
+- Acesso direto a banco/recurso externo a partir do cliente.
+- `useEffect` para busca inicial de dados.
+- Segredo em `VITE_*`, log ou repositório.
+- Duplicar lógica de validação/contrato em vários lugares.
+- `console.log`/código morto/template demo em produção.
+- Afirmar que teste passou sem executá-lo.
+
+## 12. Convenções de idioma
+
+- **pt-BR:** `.docs/`, specs, planos, ADRs, mensagens de commit e (por padrão) textos de interface/mensagens da API.
+- **Código:** identificadores, nomes de arquivo e símbolos em inglês quando isso seguir o padrão do ecossistema (ex.: Nest/React); comentários podem seguir o padrão do arquivo.
+- Se o projeto adotar en-US para UI/API, registrar a decisão em ADR e atualizar este documento.

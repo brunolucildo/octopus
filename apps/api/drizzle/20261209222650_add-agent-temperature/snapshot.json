@@ -1,0 +1,76 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b03a7832-475c-4ceb-9d4d-09506f8f777e",
+  "prevIds": [
+    "2df3dc49-64f6-4474-bd95-4be3ef3bab17"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agents",
+        "temperature"
+      ],
+      "writes": [
+        "s|col|public.agents.temperature",
+        "n|col|public.agents.temperature",
+        "e|col|public.agents.temperature"
+      ],
+      "reads": [
+        "n|tbl|public.agents",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "agents"
+      ],
+      "writes": [
+        "s|ck|public.agents.agents_temperature_range",
+        "n|ck|public.agents.agents_temperature_range",
+        "e|ck|public.agents.agents_temperature_range",
+        "n|con|public.agents.agents_temperature_range"
+      ],
+      "reads": [
+        "n|tbl|public.agents",
+        "n|sch|public",
+        "n|col|public.agents.temperature"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "temperature",
+        "type": "numeric(2,1)",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'1'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "agents_temperature_range",
+        "value": "\"temperature\" >= 0.1 and \"temperature\" <= 2",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

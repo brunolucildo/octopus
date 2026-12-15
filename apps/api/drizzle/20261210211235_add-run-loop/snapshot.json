@@ -1,0 +1,468 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a6f2cc72-7b27-46fe-a6dd-11526dcbdede",
+  "prevIds": [
+    "b17943da-0985-4cbf-ab7c-738b3eeae658"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "run_step_decision"
+      ],
+      "writes": [
+        "s|enum|public.run_step_decision",
+        "n|enum|public.run_step_decision",
+        "e|enum|public.run_step_decision",
+        "n|type|public.run_step_decision"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "run_stop_reason"
+      ],
+      "writes": [
+        "s|enum|public.run_stop_reason",
+        "n|enum|public.run_stop_reason",
+        "e|enum|public.run_stop_reason",
+        "n|type|public.run_stop_reason"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_run_steps"
+      ],
+      "writes": [
+        "s|tbl|public.agent_run_steps",
+        "n|tbl|public.agent_run_steps",
+        "e|tbl|public.agent_run_steps",
+        "n|rel|public.agent_run_steps",
+        "n|type|public.agent_run_steps",
+        "n|rel|public.agent_run_steps_pkey",
+        "n|rel|public.agent_run_steps_run_iteration_unique"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.run_step_decision"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "goal"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.goal",
+        "n|col|public.agent_runs.goal",
+        "e|col|public.agent_runs.goal"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "iterations"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.iterations",
+        "n|col|public.agent_runs.iterations",
+        "e|col|public.agent_runs.iterations"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "stop_reason"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.stop_reason",
+        "n|col|public.agent_runs.stop_reason",
+        "e|col|public.agent_runs.stop_reason"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|enum|public.run_stop_reason"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_run_steps"
+      ],
+      "writes": [
+        "s|fk|public.agent_run_steps.agent_run_steps_run_id_agent_runs_id_fkey",
+        "n|fk|public.agent_run_steps.agent_run_steps_run_id_agent_runs_id_fkey",
+        "e|fk|public.agent_run_steps.agent_run_steps_run_id_agent_runs_id_fkey",
+        "n|con|public.agent_run_steps.agent_run_steps_run_id_agent_runs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_run_steps",
+        "n|sch|public",
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|col|public.agent_run_steps.run_id",
+        "n|col|public.agent_runs.id",
+        "e|uniqueness|public.agent_runs.id"
+      ]
+    },
+    {
+      "statementType": "add_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_runs"
+      ],
+      "writes": [
+        "s|ck|public.agent_runs.agent_runs_stop_reason_consistent",
+        "n|ck|public.agent_runs.agent_runs_stop_reason_consistent",
+        "e|ck|public.agent_runs.agent_runs_stop_reason_consistent",
+        "n|con|public.agent_runs.agent_runs_stop_reason_consistent"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|col|public.agent_runs.status",
+        "n|col|public.agent_runs.stop_reason"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "agent_run_steps",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "run_step_decision",
+        "values": [
+          "final_answer",
+          "tool_calls",
+          "error"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "run_stop_reason",
+        "values": [
+          "goal_achieved",
+          "max_iterations",
+          "timeout",
+          "error"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "gen_random_uuid()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "iteration",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "decision",
+        "type": "run_step_decision",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "thought",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "tool_calls",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "observations",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "transitions",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "started_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "duration_ms",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "goal",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "iterations",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "stop_reason",
+        "type": "run_stop_reason",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "agent_run_steps_run_id_agent_runs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "run_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "agent_runs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "agent_run_steps_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "agent_run_steps_run_iteration_unique",
+        "nameExplicit": true,
+        "columns": [
+          "run_id",
+          "iteration"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "agent_runs_stop_reason_consistent",
+        "value": "(\"status\" = 'completed' and \"stop_reason\" = 'goal_achieved') or (\"status\" = 'failed' and \"stop_reason\" <> 'goal_achieved')",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

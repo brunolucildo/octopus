@@ -1,0 +1,90 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "b17943da-0985-4cbf-ab7c-738b3eeae658",
+  "prevIds": [
+    "33067368-f421-4870-baa5-ceebe250523c"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "triggered_by_run_id"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.triggered_by_run_id",
+        "n|col|public.agent_runs.triggered_by_run_id",
+        "e|col|public.agent_runs.triggered_by_run_id"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_runs"
+      ],
+      "writes": [
+        "s|fk|public.agent_runs.agent_runs_triggered_by_run_id_agent_runs_id_fkey",
+        "n|fk|public.agent_runs.agent_runs_triggered_by_run_id_agent_runs_id_fkey",
+        "e|fk|public.agent_runs.agent_runs_triggered_by_run_id_agent_runs_id_fkey",
+        "n|con|public.agent_runs.agent_runs_triggered_by_run_id_agent_runs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|col|public.agent_runs.triggered_by_run_id",
+        "n|col|public.agent_runs.id",
+        "e|uniqueness|public.agent_runs.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "triggered_by_run_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "agent_runs_triggered_by_run_id_agent_runs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "triggered_by_run_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "agent_runs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    }
+  ]
+}

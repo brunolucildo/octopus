@@ -1,0 +1,2 @@
+CREATE TYPE "agent_execution_mode" AS ENUM('single_shot', 'loop');--> statement-breakpoint
+ALTER TABLE "agents" ADD COLUMN "execution_mode" "agent_execution_mode" DEFAULT 'loop'::"agent_execution_mode" NOT NULL;

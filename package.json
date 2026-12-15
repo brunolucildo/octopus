@@ -1,0 +1,44 @@
+{
+  "name": "multi-agents",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "format": "oxfmt --write .",
+    "code:fix": "oxlint --fix . && oxfmt --write .",
+    "check-types": "turbo run check-types",
+    "types:check": "turbo run check-types",
+    "hooks:install": "lefthook install"
+  },
+  "devDependencies": {
+    "lefthook": "^2.2.2",
+    "lint-staged": "^17.6.0",
+    "oxfmt": "^0.77.0",
+    "oxlint": "^1.92.0",
+    "turbo": "^2.11.14",
+    "typescript": "7.0.2"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,jsx}": [
+      "oxlint --fix --no-error-on-unmatched-pattern",
+      "oxfmt --write --no-error-on-unmatched-pattern"
+    ],
+    "*.{json,md,css,html,yml,yaml}": [
+      "oxfmt --write --no-error-on-unmatched-pattern"
+    ]
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "bun",
+      "version": "1.4.4"
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

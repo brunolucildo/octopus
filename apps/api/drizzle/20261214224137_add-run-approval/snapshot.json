@@ -1,0 +1,196 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "54769669-e17a-4adf-baa1-3bf59636d72f",
+  "prevIds": [
+    "f9b04a61-b875-4487-ad47-74b7cdb9fd86"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_run_steps",
+        "approval"
+      ],
+      "writes": [
+        "s|col|public.agent_run_steps.approval",
+        "n|col|public.agent_run_steps.approval",
+        "e|col|public.agent_run_steps.approval"
+      ],
+      "reads": [
+        "n|tbl|public.agent_run_steps",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "requires_approval"
+      ],
+      "writes": [
+        "s|col|public.agent_runs.requires_approval",
+        "n|col|public.agent_runs.requires_approval",
+        "e|col|public.agent_runs.requires_approval"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agents",
+        "requires_approval"
+      ],
+      "writes": [
+        "s|col|public.agents.requires_approval",
+        "n|col|public.agents.requires_approval",
+        "e|col|public.agents.requires_approval"
+      ],
+      "reads": [
+        "n|tbl|public.agents",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "agent_runs",
+        "stop_reason"
+      ],
+      "writes": [
+        "s|colprop|public.agent_runs.stop_reason.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|col|public.agent_runs.stop_reason"
+      ],
+      "sqlHash": "dd457fa84c3db11c"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_runs"
+      ],
+      "writes": [
+        "s|ck|public.agent_runs.agent_runs_outcome_consistent"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|col|public.agent_runs.status",
+        "n|col|public.agent_runs.output",
+        "n|col|public.agent_runs.error",
+        "e|col|public.agent_runs.status",
+        "e|col|public.agent_runs.output",
+        "e|col|public.agent_runs.error"
+      ],
+      "sqlHash": "8ad35969543c5e6b"
+    },
+    {
+      "statementType": "alter_check",
+      "statementTarget": [
+        "table",
+        "public",
+        "agent_runs"
+      ],
+      "writes": [
+        "s|ck|public.agent_runs.agent_runs_stop_reason_consistent"
+      ],
+      "reads": [
+        "n|tbl|public.agent_runs",
+        "n|sch|public",
+        "n|col|public.agent_runs.status",
+        "n|col|public.agent_runs.stop_reason",
+        "e|col|public.agent_runs.status",
+        "e|col|public.agent_runs.stop_reason"
+      ],
+      "sqlHash": "f7b5b5b82fe098a8"
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_run_steps",
+        "name": "approval",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agent_runs",
+        "name": "requires_approval",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "agents",
+        "name": "requires_approval",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"agent_runs\",\"stop_reason\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"agent_runs\",\"agent_runs_outcome_consistent\"]",
+      "set": {
+        "value": "(\"status\" = 'completed' and \"output\" is not null and \"error\" is null) or (\"status\" = 'failed' and \"error\" is not null and \"output\" is null) or (\"status\"::text = 'awaiting_approval' and \"output\" is null and \"error\" is null)"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "checks\u0000[\"public\",\"agent_runs\",\"agent_runs_stop_reason_consistent\"]",
+      "set": {
+        "value": "(\"status\" = 'completed' and \"stop_reason\" is not null and \"stop_reason\" = 'goal_achieved') or (\"status\" = 'failed' and \"stop_reason\" is not null and \"stop_reason\" <> 'goal_achieved') or (\"status\"::text = 'awaiting_approval' and \"stop_reason\" is null)"
+      }
+    }
+  ]
+}
