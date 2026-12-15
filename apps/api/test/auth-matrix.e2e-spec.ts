@@ -17,7 +17,7 @@ import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
  * e exige 401 sem credencial e com credencial inválida. A única exceção é a allowlist abaixo; ampliá-la é uma
  * decisão de segurança que precisa passar por revisão.
  */
-const PUBLIC_ROUTES = ['POST /auth/login', 'POST /auth/register'];
+const PUBLIC_ROUTES = ['POST /auth/login', 'POST /auth/register', 'POST /webhooks/github'];
 /** Montadas pelo Swagger, fora do roteador do Nest. */
 const DOCS_ROUTES = ['/docs', '/docs-json'];
 

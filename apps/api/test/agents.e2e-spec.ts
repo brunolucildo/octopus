@@ -359,10 +359,26 @@ describe('Agents (e2e)', () => {
         { id: 'forget', description: expect.stringContaining('Remove um fato'), sensitive: false },
         { id: 'note', description: expect.stringContaining('bloco de notas'), sensitive: false },
         { id: 'search_knowledge', description: expect.stringContaining('base de conhecimento'), sensitive: false },
+        { id: 'create_github_issue', description: expect.stringContaining('issue'), sensitive: true },
+        { id: 'comment_github_issue', description: expect.stringContaining('comentário'), sensitive: true },
+        { id: 'get_github_pull_request', description: expect.stringContaining('pull request'), sensitive: false },
+        { id: 'submit_github_pr_review', description: expect.stringContaining('review'), sensitive: true },
       ]);
     });
 
-    it.each(['ask_openai', 'run_command', 'web_search', 'remember', 'forget', 'note', 'search_knowledge'])('POST /agents aceita %s em allowedTools', async (tool) => {
+    it.each([
+      'ask_openai',
+      'run_command',
+      'web_search',
+      'remember',
+      'forget',
+      'note',
+      'search_knowledge',
+      'create_github_issue',
+      'comment_github_issue',
+      'get_github_pull_request',
+      'submit_github_pr_review',
+    ])('POST /agents aceita %s em allowedTools', async (tool) => {
       const res = await request(app.getHttpServer())
         .post('/agents')
         .send({ name: `Com ${tool}`, instructions: 'i', allowedTools: [tool] })

@@ -14,11 +14,12 @@ import {
   type AgentTrigger,
   type CreateAgentPayload,
   type ExecutionMode,
+  type GithubEvent,
   type PiiMode,
   type UpdateAgentPayload,
 } from "./types";
 
-export type TriggerKind = "none" | "webhook" | "cron" | "agent";
+export type TriggerKind = "none" | "webhook" | "cron" | "agent" | "github";
 
 export type AgentFormValues = {
   name: string;
@@ -33,6 +34,8 @@ export type AgentFormValues = {
   schedule: string;
   /** Só para trigger agent: o agente que roda ao fim de cada run deste. */
   targetAgentId: string;
+  /** Só para trigger github: o evento do repositório que dispara o agente (spec 0015). */
+  githubEvent: GithubEvent;
   /** Só para trigger cron: o que o cron envia ao agente a cada disparo (e o RUN usa). */
   defaultPrompt: string;
   /** Ids das tools do catálogo que o agente pode usar. */
@@ -64,6 +67,7 @@ export const emptyFormValues: AgentFormValues = {
   endpoint: "",
   schedule: "",
   targetAgentId: "",
+  githubEvent: "issue_opened",
   defaultPrompt: "",
   allowedTools: [],
   requiresApproval: DEFAULT_REQUIRES_APPROVAL,
@@ -84,6 +88,7 @@ export function valuesFromAgent(agent: Agent): AgentFormValues {
     endpoint: agent.trigger?.type === "webhook" ? agent.trigger.config.endpoint : "",
     schedule: agent.trigger?.type === "cron" ? agent.trigger.config.schedule : "",
     targetAgentId: agent.trigger?.type === "agent" ? agent.trigger.config.agentId : "",
+    githubEvent: agent.trigger?.type === "github" ? agent.trigger.config.event : "issue_opened",
     defaultPrompt: agent.defaultPrompt ?? "",
     allowedTools: agent.allowedTools,
     requiresApproval: agent.requiresApproval,
@@ -192,6 +197,7 @@ export const FIELD_ORDER: FormField[] = [
   "endpoint",
   "schedule",
   "targetAgentId",
+  "githubEvent",
   "defaultPrompt",
   "allowedTools",
   "requiresApproval",
@@ -208,6 +214,9 @@ export function buildTrigger(values: AgentFormValues): AgentTrigger | null {
   }
   if (values.triggerKind === "agent") {
     return { type: "agent", config: { agentId: values.targetAgentId } };
+  }
+  if (values.triggerKind === "github") {
+    return { type: "github", config: { event: values.githubEvent } };
   }
   return null;
 }
@@ -345,7 +354,9 @@ export function mapApiValidationErrors(
           ? "schedule"
           : triggerKind === "agent"
             ? "targetAgentId"
-            : "endpoint";
+            : triggerKind === "github"
+              ? "githubEvent"
+              : "endpoint";
     } else {
       field = API_FIELD_BY_NAME[rawField];
     }

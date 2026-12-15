@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildCreatePayload,
+  buildTrigger,
   buildUpdatePayload,
   emptyFormValues,
   mapApiValidationErrors,
@@ -8,7 +9,7 @@ import {
   valuesFromAgent,
   type AgentFormValues,
 } from "./form";
-import type { Agent } from "./types";
+import { triggerKindLabel, triggerTarget, type Agent } from "./types";
 
 const agent: Agent = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -455,5 +456,32 @@ describe("guardrails do agente (spec 0014)", () => {
   it("limita as instruções a 20.000 caracteres", () => {
     expect(validateForm(values({ instructions: "a".repeat(20_000) })).instructions).toBeUndefined();
     expect(validateForm(values({ instructions: "a".repeat(20_001) })).instructions).toMatch(/20000/);
+  });
+});
+
+describe("trigger github (spec 0015)", () => {
+  it("monta o trigger com o evento escolhido e vem em issue_opened por padrão", () => {
+    expect(emptyFormValues.githubEvent).toBe("issue_opened");
+    expect(buildTrigger(values({ triggerKind: "github", githubEvent: "pull_request_opened" }))).toEqual({
+      type: "github",
+      config: { event: "pull_request_opened" },
+    });
+  });
+
+  it("reflete o agente ao editar e só manda PATCH quando o evento muda", () => {
+    const githubAgent: Agent = { ...agent, trigger: { type: "github", config: { event: "issue_opened" } } };
+    const formValues = valuesFromAgent(githubAgent);
+    expect(formValues).toMatchObject({ triggerKind: "github", githubEvent: "issue_opened" });
+    expect(buildUpdatePayload(formValues, githubAgent)).toEqual({});
+    expect(buildUpdatePayload({ ...formValues, githubEvent: "pull_request_opened" }, githubAgent)).toEqual({
+      trigger: { type: "github", config: { event: "pull_request_opened" } },
+    });
+  });
+
+  it("associa o erro da API ao campo do evento e rotula o trigger", () => {
+    const { fieldErrors } = mapApiValidationErrors(["trigger.config.event: Evento inválido."], "github");
+    expect(fieldErrors).toEqual({ githubEvent: "Evento inválido." });
+    expect(triggerKindLabel({ type: "github", config: { event: "issue_opened" } })).toBe("GitHub");
+    expect(triggerTarget({ type: "github", config: { event: "pull_request_opened" } })).toBe("PR aberto");
   });
 });

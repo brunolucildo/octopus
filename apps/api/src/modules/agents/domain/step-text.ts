@@ -25,6 +25,11 @@ export function serializeForStep(value: unknown): string {
   return sanitizeStepText(stringify(value));
 }
 
+/** Resultado de tool para o modelo: sem chave/token e cortado em `max` (tools com `maxResultChars`, spec 0015). */
+export function serializeForModel(value: unknown, max: number): string {
+  return clipText(redactSecrets(stringify(value)), max);
+}
+
 /**
  * Entrada de tool como o operador a revê (spec 0013): JSON sem segredo, **sem corte**. Só é revisável se couber
  * inteira no limite de texto de passo; do contrário o passo gravaria uma versão cortada do que a tool receberia.

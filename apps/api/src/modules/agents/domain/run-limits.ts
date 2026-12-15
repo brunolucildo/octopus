@@ -39,6 +39,8 @@ export type RunLimits = {
   perUserConcurrent: number;
   pendingPerUser: number;
   pendingTotal: number;
+  /** Runs com origem `github` simultâneos (spec 0015, R29); cada um ocupa também uma vaga global. */
+  githubMaxConcurrentRuns: number;
 };
 
 export const RUN_LIMITS = Symbol('RUN_LIMITS');
@@ -58,6 +60,7 @@ export const DEFAULT_RUN_LIMITS: RunLimits = {
   perUserConcurrent: 3,
   pendingPerUser: 20,
   pendingTotal: 50,
+  githubMaxConcurrentRuns: 3,
 };
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -93,6 +96,13 @@ export function loadRunLimits(env: Env): RunLimits {
     chainMaxActiveMs: readInteger(env, 'RUN_CHAIN_MAX_ACTIVE_MS', DEFAULT_RUN_LIMITS.chainMaxActiveMs, 5_000, 3_600_000),
     timeoutMs: readInteger(env, 'RUN_TIMEOUT_MS', DEFAULT_RUN_LIMITS.timeoutMs, 5_000, 300_000),
     maxConcurrentGlobal: readInteger(env, 'RUN_MAX_CONCURRENT_GLOBAL', DEFAULT_RUN_LIMITS.maxConcurrentGlobal, 1, 1_000),
+    githubMaxConcurrentRuns: readInteger(
+      env,
+      'GITHUB_MAX_CONCURRENT_RUNS',
+      DEFAULT_RUN_LIMITS.githubMaxConcurrentRuns,
+      1,
+      100,
+    ),
     injectionAction: injection as InjectionAction,
     judgeModel: env.GUARDRAIL_JUDGE_MODEL?.trim() || DEFAULT_RUN_LIMITS.judgeModel,
     judgeMaxOutputTokens: readInteger(

@@ -79,10 +79,20 @@ export const agentGuardrailsSchema = z.object({
 });
 export type AgentGuardrails = z.infer<typeof agentGuardrailsSchema>;
 
+export const GITHUB_EVENTS = ["issue_opened", "pull_request_opened"] as const;
+const githubEventSchema = z.enum(GITHUB_EVENTS);
+export type GithubEvent = z.infer<typeof githubEventSchema>;
+
+export const GITHUB_EVENT_LABEL: Record<GithubEvent, string> = {
+  issue_opened: "Issue aberta",
+  pull_request_opened: "PR aberto",
+};
+
 export const triggerSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("webhook"), config: z.object({ endpoint: z.string() }) }),
   z.object({ type: z.literal("cron"), config: z.object({ schedule: z.string() }) }),
   z.object({ type: z.literal("agent"), config: z.object({ agentId: z.string() }) }),
+  z.object({ type: z.literal("github"), config: z.object({ event: githubEventSchema }) }),
 ]);
 
 export const agentSchema = z.object({
@@ -147,6 +157,7 @@ const TRIGGER_KIND_LABEL: Record<AgentTrigger["type"], string> = {
   webhook: "Webhook",
   cron: "Cron",
   agent: "Agente",
+  github: "GitHub",
 };
 
 export function triggerKindLabel(trigger: AgentTrigger | null): string {
@@ -157,5 +168,6 @@ export function triggerKindLabel(trigger: AgentTrigger | null): string {
 /** Endpoint ou agendamento. O trigger `agent` não tem texto próprio: o nome do destino vem da lista de agentes. */
 export function triggerTarget(trigger: AgentTrigger | null): string | null {
   if (trigger === null || trigger.type === "agent") return null;
+  if (trigger.type === "github") return GITHUB_EVENT_LABEL[trigger.config.event];
   return trigger.type === "webhook" ? trigger.config.endpoint : trigger.config.schedule;
 }

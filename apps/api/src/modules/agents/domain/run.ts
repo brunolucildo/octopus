@@ -1,4 +1,4 @@
-export const RUN_ORIGINS = ['manual', 'agent'] as const;
+export const RUN_ORIGINS = ['manual', 'agent', 'github'] as const;
 export type RunOrigin = (typeof RUN_ORIGINS)[number];
 
 /** `awaiting_approval` é o único status não terminal gravado: o run pausou à espera do operador (spec 0013). */

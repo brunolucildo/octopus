@@ -115,6 +115,7 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
 export const RUN_ORIGIN_LABEL: Record<string, string> = {
   manual: "manual",
   agent: "Disparado por agente",
+  github: "GitHub",
 };
 
 export const STOP_REASON_LABEL: Record<string, string> = {

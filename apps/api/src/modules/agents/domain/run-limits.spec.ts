@@ -13,6 +13,7 @@ describe('loadRunLimits', () => {
       maxConcurrentGlobal: 10,
       injectionAction: 'block',
       judgeMaxOutputTokens: 300,
+      githubMaxConcurrentRuns: 3,
     });
   });
 
@@ -22,8 +23,15 @@ describe('loadRunLimits', () => {
       RUN_TIMEOUT_MS: '90000',
       GUARDRAIL_INJECTION_ACTION: 'flag',
       GUARDRAIL_JUDGE_MODEL: 'gpt-4.1-nano',
+      GITHUB_MAX_CONCURRENT_RUNS: '5',
     });
-    expect(limits).toMatchObject({ maxOutputTokens: 2000, timeoutMs: 90_000, injectionAction: 'flag', judgeModel: 'gpt-4.1-nano' });
+    expect(limits).toMatchObject({
+      maxOutputTokens: 2000,
+      timeoutMs: 90_000,
+      injectionAction: 'flag',
+      judgeModel: 'gpt-4.1-nano',
+      githubMaxConcurrentRuns: 5,
+    });
   });
 
   it.each([
@@ -34,6 +42,8 @@ describe('loadRunLimits', () => {
     ['RUN_MAX_OUTPUT_TOKENS', 'muitos'],
     ['RUN_MAX_INPUT_TOKENS', '-5'],
     ['RUN_MAX_CONCURRENT_GLOBAL', '1.5'],
+    ['GITHUB_MAX_CONCURRENT_RUNS', '0'],
+    ['GITHUB_MAX_CONCURRENT_RUNS', '101'],
     ['GUARDRAIL_INJECTION_ACTION', 'ignorar'],
   ])('%s=%s impede a API de subir, nomeando a variável', (name, value) => {
     expect(() => loadRunLimits({ [name]: value })).toThrow(RunLimitsConfigError);

@@ -3,6 +3,7 @@ import { containsSecret } from '../../domain/run-failure.js';
 import {
   AGENT_TEMPERATURE_STEP,
   EXECUTION_MODES,
+  GITHUB_TRIGGER_EVENTS,
   PII_MODES,
   MAX_AGENT_TEMPERATURE,
   MIN_AGENT_TEMPERATURE,
@@ -138,7 +139,19 @@ const agentTriggerSchema = z.strictObject({
   }),
 });
 
-export const triggerSchema = z.discriminatedUnion('type', [webhookTriggerSchema, cronTriggerSchema, agentTriggerSchema]);
+const githubTriggerSchema = z.strictObject({
+  type: z.literal('github'),
+  config: z.strictObject({
+    event: z.enum(GITHUB_TRIGGER_EVENTS, { error: 'Evento do GitHub deve ser "issue_opened" ou "pull_request_opened".' }),
+  }),
+});
+
+export const triggerSchema = z.discriminatedUnion('type', [
+  webhookTriggerSchema,
+  cronTriggerSchema,
+  agentTriggerSchema,
+  githubTriggerSchema,
+]);
 
 export const createAgentSchema = z
   .strictObject({

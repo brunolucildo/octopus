@@ -48,7 +48,8 @@ export const agentExecutionModeEnum = pgEnum('agent_execution_mode', EXECUTION_M
 export type AgentTrigger =
   | { type: 'webhook'; config: { endpoint: string } }
   | { type: 'cron'; config: { schedule: string } }
-  | { type: 'agent'; config: { agentId: string } };
+  | { type: 'agent'; config: { agentId: string } }
+  | { type: 'github'; config: { event: 'issue_opened' | 'pull_request_opened' } };
 
 export const agents = pgTable(
   'agents',
