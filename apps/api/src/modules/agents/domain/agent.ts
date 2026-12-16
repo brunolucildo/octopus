@@ -56,7 +56,18 @@ export type AgentChainTrigger = {
   };
 };
 
-export type AgentTrigger = WebhookTrigger | CronTrigger | AgentChainTrigger;
+export const GITHUB_TRIGGER_EVENTS = ['issue_opened', 'pull_request_opened'] as const;
+export type GithubTriggerEvent = (typeof GITHUB_TRIGGER_EVENTS)[number];
+
+/** O agente roda quando o GitHub avisa uma issue aberta ou um PR aberto/pronto para revisão (spec 0015, R13). */
+export type GithubTrigger = {
+  type: 'github';
+  config: {
+    event: GithubTriggerEvent;
+  };
+};
+
+export type AgentTrigger = WebhookTrigger | CronTrigger | AgentChainTrigger | GithubTrigger;
 
 export type Agent = {
   id: string;

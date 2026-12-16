@@ -16,7 +16,15 @@ import { DeleteAgentUseCase } from './application/use-cases/delete-agent.use-cas
 import { AgentLoop } from './application/agent-loop.js';
 import { GuardrailService } from './application/guardrail-service.js';
 import { GUARDRAIL_JUDGE } from './application/ports/guardrail-judge.js';
+import { GithubDeliveryRegistry } from './application/github-delivery-registry.js';
 import { RUN_CLOCK, RunLimiter } from './application/run-limiter.js';
+import {
+  GITHUB_WEBHOOK_CONFIG,
+  loadGithubWebhookConfig,
+  ReceiveGithubEventUseCase,
+} from './application/use-cases/receive-github-event.use-case.js';
+import { GithubWebhookController } from './interface/http/github-webhook.controller.js';
+import { parseGithubRepository } from '../shared/github-repository.js';
 import { RUN_LIMITS, loadRunLimits } from './domain/run-limits.js';
 import { MastraGuardrailJudge } from './infrastructure/mastra-guardrail-judge.js';
 import { PendingApprovals } from './application/pending-approvals.js';
@@ -53,7 +61,7 @@ import { ToolsController } from './interface/http/tools.controller.js';
 
 @Module({
   imports: [RagModule, CacheModule],
-  controllers: [AgentsController, AgentRunsController, AgentMemoriesController, ToolsController],
+  controllers: [AgentsController, AgentRunsController, AgentMemoriesController, ToolsController, GithubWebhookController],
   providers: [
     {
       provide: AGENTS_REPOSITORY,
@@ -100,6 +108,10 @@ import { ToolsController } from './interface/http/tools.controller.js';
     { provide: RUN_LIMITS, useFactory: () => loadRunLimits(process.env) },
     { provide: RUN_CLOCK, useValue: () => Date.now() },
     { provide: GUARDRAIL_JUDGE, useClass: MastraGuardrailJudge },
+    // Receptor do webhook do GitHub (spec 0015): sem segredo ou repositório válido, responde 503.
+    { provide: GITHUB_WEBHOOK_CONFIG, useFactory: () => loadGithubWebhookConfig(process.env, parseGithubRepository) },
+    GithubDeliveryRegistry,
+    ReceiveGithubEventUseCase,
     GuardrailService,
     RunLimiter,
     CreateAgentUseCase,

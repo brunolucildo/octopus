@@ -483,7 +483,14 @@ describe('AgentLoop', () => {
       await run();
 
       expect(received).toEqual([
-        { signal: expect.any(AbortSignal), agentId: agent.id, runId: RUN_ID, notes: expect.any(RunNotes) },
+        {
+          signal: expect.any(AbortSignal),
+          agentId: agent.id,
+          agentName: agent.name,
+          runId: RUN_ID,
+          depth: 0,
+          notes: expect.any(RunNotes),
+        },
       ]);
     });
   });

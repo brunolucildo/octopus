@@ -10,6 +10,8 @@ export type CommandExecution = {
   maxOutputChars: number;
   /** Encerra o processo quando o run é cancelado. */
   signal: AbortSignal;
+  /** Texto enviado à entrada padrão do processo (UTF-8); sem ele a entrada padrão fica fechada. */
+  stdin?: string;
 };
 
 export type CommandResult = {

@@ -16,7 +16,13 @@ import {
   type ToolCallRequest,
 } from '../domain/run.js';
 import { GuardrailService, type GuardrailContext } from './guardrail-service.js';
-import { describeToolFailure, sanitizeStepText, serializeForReview, serializeForStep } from '../domain/step-text.js';
+import {
+  describeToolFailure,
+  sanitizeStepText,
+  serializeForModel,
+  serializeForReview,
+  serializeForStep,
+} from '../domain/step-text.js';
 import type { AgentTool, AgentToolContext } from './ports/agent-tool.js';
 import type { ApprovalGate } from './ports/approval-gate.js';
 import { REASONING_MODEL } from './ports/reasoning-model.js';
@@ -24,8 +30,10 @@ import type { LoopMessage, ReasoningDecision, ReasoningModel } from './ports/rea
 
 export type AgentLoopRequest = {
   agent: Pick<Agent, 'id' | 'name' | 'instructions' | 'model' | 'temperature' | 'executionMode' | 'guardrails'>;
-  /** Usuário dono do run, para os logs dos guardrails; `null` sem autenticação (testes, cron). */
+  /** Usuário dono do run, para os logs dos guardrails; `null` sem autenticação (testes, cron, GitHub). */
   userId?: string | null;
+  /** Nível do run na cadeia (o manual é 0), exposto às tools no contexto (spec 0015, R19). */
+  depth?: number;
   /** Guarda objetivo, estado atual, transições e passos; o loop só avança por ele. */
   trace: RunTrace;
   /** Id do run, para as tools de memória correlacionarem a escrita (o run só é gravado ao final). */
@@ -61,12 +69,24 @@ export class AgentLoop {
     private readonly limits: RunLimits,
   ) {}
 
-  async run({ agent, trace, runId, memories, tools, signal, approvalGate, userId = null }: AgentLoopRequest): Promise<void> {
+  async run({
+    agent,
+    trace,
+    runId,
+    memories,
+    tools,
+    signal,
+    approvalGate,
+    userId = null,
+    depth = 0,
+  }: AgentLoopRequest): Promise<void> {
     const guardrailContext: GuardrailContext = { runId, agentId: agent.id, userId };
     let memoryInspected = false;
     // Memória soft: as notas vivem só neste run e são descartadas com ele (spec 0010).
     const notes = new RunNotes();
-    const toolContext: AgentToolContext = { signal, agentId: agent.id, runId, notes };
+    const toolContext: AgentToolContext = { signal, agentId: agent.id, agentName: agent.name, runId, depth, notes };
+    // Resultado maior que o limite do passo, só das tools com `maxResultChars`: vai ao modelo, não ao banco (spec 0015, R8).
+    const modelContents = new Map<string, string>();
     const memoryBlock = formatMemoryBlock(memories);
     const history: LoopMessage[] = [];
 
@@ -123,8 +143,8 @@ export class AgentLoop {
       // Agir: executa as tool calls pedidas, em sequência (com aprovação, só depois de o operador liberar).
       const observations =
         approvalGate === undefined
-          ? await this.actDirectly(decision, tools, toolContext, trace)
-          : await this.actWithApproval(decision, tools, toolContext, trace, approvalGate);
+          ? await this.actDirectly(decision, tools, toolContext, trace, modelContents)
+          : await this.actWithApproval(decision, tools, toolContext, trace, approvalGate, modelContents);
       if (observations === null || trace.isTerminal) return;
 
       // Observar: guarda os resultados no passo e no contexto da próxima iteração.
@@ -140,7 +160,7 @@ export class AgentLoop {
         {
           role: 'tool',
           results: observations.map(({ toolCallId, toolId, content }) => {
-            const safe = sanitizeStepText(content);
+            const safe = modelContents.get(toolCallId) ?? sanitizeStepText(content);
             const flagged = this.guardrails.inspectExternal(safe, guardrailContext, trace.iterations);
             if (flagged !== null) trace.recordGuardrailEvent(flagged);
             // Resultado de tool é conteúdo de fora: o modelo o recebe rotulado como dado (R29).
@@ -240,13 +260,14 @@ export class AgentLoop {
     tools: readonly AgentTool[],
     context: AgentToolContext,
     trace: RunTrace,
+    modelContents: Map<string, string>,
   ): Promise<StepObservation[] | null> {
     trace.recordToolCalls(decision.thought, decision.toolCalls);
     trace.moveTo('acting');
     const observations: StepObservation[] = [];
     for (const [index, request] of decision.toolCalls.entries()) {
       if (trace.isTerminal || context.signal.aborted) break;
-      observations.push(await this.runPrepared(this.prepare(request, index, tools), context));
+      observations.push(await this.runPrepared(this.prepare(request, index, tools), context, modelContents));
     }
     return observations;
   }
@@ -262,6 +283,7 @@ export class AgentLoop {
     context: AgentToolContext,
     trace: RunTrace,
     gate: ApprovalGate,
+    modelContents: Map<string, string>,
   ): Promise<StepObservation[] | null> {
     const prepared = decision.toolCalls.map((request, index) => this.prepare(request, index, tools, true));
 
@@ -296,7 +318,7 @@ export class AgentLoop {
     const executed: StepObservation[] = [];
     for (const call of ready) {
       if (trace.isTerminal || context.signal.aborted) break;
-      executed.push(await this.runPrepared(call, context));
+      executed.push(await this.runPrepared(call, context, modelContents));
     }
     // Ao modelo volta tudo, na ordem em que ele pediu (as recusas já estão gravadas no passo).
     const order = new Map(decision.toolCalls.map((call, index) => [call.id, index]));
@@ -341,11 +363,18 @@ export class AgentLoop {
   }
 
   /** Nunca lança: tool recusada ou com erro vira observação para o modelo (spec 0004). */
-  private async runPrepared(call: PreparedCall, context: AgentToolContext): Promise<StepObservation> {
+  private async runPrepared(
+    call: PreparedCall,
+    context: AgentToolContext,
+    modelContents: Map<string, string>,
+  ): Promise<StepObservation> {
     if (call.kind === 'refused') return call.observation;
     const { tool, request } = call;
     try {
       const result = await tool.execute(call.input, context);
+      if (tool.maxResultChars !== undefined && tool.maxResultChars > STEP_TEXT_MAX_LENGTH) {
+        modelContents.set(request.id, serializeForModel(result, tool.maxResultChars));
+      }
       return { toolCallId: request.id, toolId: tool.id, ok: true, content: serializeForStep(result) };
     } catch (error) {
       return { toolCallId: request.id, toolId: tool.id, ok: false, content: describeToolFailure(error, tool.id) };

@@ -60,6 +60,8 @@ import {
   DEFAULT_AGENT_TEMPERATURE,
   EXECUTION_MODE_HINT,
   EXECUTION_MODE_LABEL,
+  GITHUB_EVENTS,
+  GITHUB_EVENT_LABEL,
   JUDGE_HINT,
   JUDGE_LABEL,
   MAX_AGENT_TEMPERATURE,
@@ -72,6 +74,7 @@ import {
   type Agent,
   type AgentStatus,
   type ExecutionMode,
+  type GithubEvent,
   type PiiMode,
 } from "../types";
 
@@ -206,6 +209,7 @@ const FIELD_ID: Record<FormField, string> = {
   endpoint: "agent-endpoint",
   schedule: "agent-schedule",
   targetAgentId: "agent-target-agent",
+  githubEvent: "agent-github-event",
   defaultPrompt: "agent-default-prompt",
   allowedTools: "agent-allowed-tools",
   requiresApproval: "agent-requires-approval",
@@ -551,8 +555,23 @@ function AgentForm({
                 { value: "webhook", label: "Webhook" },
                 { value: "cron", label: "Cron" },
                 { value: "agent", label: "Agente" },
+                { value: "github", label: "GitHub" },
               ]}
             />
+
+            {values.triggerKind === "github" && (
+              <ChoiceGroup<GithubEvent>
+                field="githubEvent"
+                legend="Evento do GitHub"
+                value={values.githubEvent}
+                onChange={(value) => update("githubEvent", value)}
+                disabled={isPending}
+                options={GITHUB_EVENTS.map((event) => ({
+                  value: event,
+                  label: GITHUB_EVENT_LABEL[event],
+                }))}
+              />
+            )}
 
             {values.triggerKind === "agent" && (
               <Field

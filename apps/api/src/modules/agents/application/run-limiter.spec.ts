@@ -68,4 +68,42 @@ describe('RunLimiter', () => {
     resumed.release();
     expect(() => limiter.acquire('u1', 'manual')).not.toThrow();
   });
+  describe('runs disparados pelo GitHub (spec 0015, R29)', () => {
+    it('aceita até o teto, recusa o seguinte e libera a vaga ao terminar', () => {
+      const { limiter } = setup({ githubMaxConcurrentRuns: 2 });
+      const first = limiter.acquire(null, 'github');
+      limiter.acquire(null, 'github');
+
+      expect(limiter.githubCapacity()).toBe(0);
+      expect(() => limiter.acquire(null, 'github')).toThrow(RunLimitExceededError);
+      first.release();
+      expect(limiter.githubCapacity()).toBe(1);
+      expect(() => limiter.acquire(null, 'github')).not.toThrow();
+    });
+
+    it('ocupa também a vaga global e respeita o teto global', () => {
+      const { limiter } = setup({ githubMaxConcurrentRuns: 5, maxConcurrentGlobal: 2 });
+      limiter.acquire(null, 'chained');
+      limiter.acquire(null, 'github');
+
+      expect(limiter.githubCapacity()).toBe(0);
+      expect(() => limiter.acquire(null, 'github')).toThrow(RunLimitExceededError);
+    });
+
+    it('não consome a cota por minuto nem as vagas de nenhum usuário', () => {
+      const { limiter } = setup({ githubMaxConcurrentRuns: 10, maxConcurrentGlobal: 100 });
+      for (let i = 0; i < 10; i += 1) limiter.acquire(null, 'github');
+
+      expect(() => limiter.acquire('u1', 'manual')).not.toThrow();
+    });
+
+    it('liberar duas vezes não devolve duas vagas', () => {
+      const { limiter } = setup({ githubMaxConcurrentRuns: 1 });
+      const slot = limiter.acquire(null, 'github');
+      slot.release();
+      slot.release();
+
+      expect(limiter.githubCapacity()).toBe(1);
+    });
+  });
 });

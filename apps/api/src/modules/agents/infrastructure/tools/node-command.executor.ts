@@ -17,15 +17,19 @@ function capture(stream: Readable, maxChars: number) {
 
 /** Roda o processo com `child_process.spawn`, sem shell, com timeout e cancelamento pelo `AbortSignal`. */
 export class NodeCommandExecutor implements CommandExecutor {
-  run({ command, args, cwd, env, timeoutMs, maxOutputChars, signal }: CommandExecution): Promise<CommandResult> {
+  run({ command, args, cwd, env, timeoutMs, maxOutputChars, signal, stdin }: CommandExecution): Promise<CommandResult> {
     return new Promise<CommandResult>((resolve, reject) => {
-      const child = spawn(command, [...args], {
-        cwd,
-        env: { ...env },
-        shell: false,
-        windowsHide: true,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      const options = { cwd, env: { ...env }, shell: false, windowsHide: true } as const;
+      const child =
+        stdin === undefined
+          ? spawn(command, [...args], { ...options, stdio: ['ignore', 'pipe', 'pipe'] })
+          : spawn(command, [...args], { ...options, stdio: ['pipe', 'pipe', 'pipe'] });
+
+      if (stdin !== undefined && child.stdin !== null) {
+        // O processo pode encerrar sem ler tudo (EPIPE): não derruba o servidor.
+        child.stdin.on('error', () => undefined);
+        child.stdin.end(stdin, 'utf8');
+      }
 
       const stdout = capture(child.stdout, maxOutputChars);
       const stderr = capture(child.stderr, maxOutputChars);

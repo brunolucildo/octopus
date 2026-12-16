@@ -19,7 +19,15 @@ const OTHER_AGENT_ID = '00000000-0000-4000-8000-000000000002';
 const RUN_ID = '00000000-0000-4000-8000-0000000000aa';
 
 function context(overrides: Partial<AgentToolContext> = {}): AgentToolContext {
-  return { signal: new AbortController().signal, agentId: AGENT_ID, runId: RUN_ID, notes: new RunNotes(), ...overrides };
+  return {
+    signal: new AbortController().signal,
+    agentId: AGENT_ID,
+    agentName: 'Agente',
+    runId: RUN_ID,
+    depth: 0,
+    notes: new RunNotes(),
+    ...overrides,
+  };
 }
 
 let events: Array<Record<string, unknown>>;

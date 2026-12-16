@@ -114,3 +114,35 @@ export class GuardrailBlockedError extends Error {
     this.name = 'GuardrailBlockedError';
   }
 }
+
+/** O receptor de webhook do GitHub está sem `GITHUB_WEBHOOK_SECRET` ou `GITHUB_REPOSITORY` válidos; vira `503`. */
+export class GithubWebhookNotConfiguredError extends Error {
+  constructor() {
+    super('Webhook do GitHub não configurado.');
+    this.name = 'GithubWebhookNotConfiguredError';
+  }
+}
+
+/** Assinatura `X-Hub-Signature-256` ausente ou inválida; vira `401`. */
+export class GithubWebhookSignatureError extends Error {
+  constructor() {
+    super('Assinatura inválida.');
+    this.name = 'GithubWebhookSignatureError';
+  }
+}
+
+/** Corpo ausente (sem `application/json`) ou acima de 1 MiB (`tooLarge`); vira `400` ou `413`. */
+export class GithubWebhookPayloadError extends Error {
+  constructor(readonly tooLarge: boolean) {
+    super(tooLarge ? 'Corpo grande demais.' : 'Corpo inválido.');
+    this.name = 'GithubWebhookPayloadError';
+  }
+}
+
+/** Não há vaga para os runs disparados pelo GitHub (R29); vira `503`, e o GitHub pode reenviar a entrega. */
+export class GithubWebhookBusyError extends Error {
+  constructor() {
+    super('Runs do GitHub em andamento demais.');
+    this.name = 'GithubWebhookBusyError';
+  }
+}

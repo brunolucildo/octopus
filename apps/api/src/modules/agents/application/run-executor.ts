@@ -32,14 +32,17 @@ import { TOOL_ACCESS_POLICY } from './ports/tool-access-policy.js';
 import type { ToolAccessPolicy } from './ports/tool-access-policy.js';
 import { TOOL_REGISTRY } from './ports/tool-registry.js';
 import type { ToolRegistry } from './ports/tool-registry.js';
-import { RunLimiter } from './run-limiter.js';
+import { RunLimiter, type RunKind } from './run-limiter.js';
 import { RunSession, type SessionSegment } from './run-session.js';
 
 /** Entrada gravada no run encadeado barrado por guardrail quando o texto não pode aparecer (spec 0014, R27). */
 const BLOCKED_INPUT_PLACEHOLDER = '[entrada bloqueada por guardrail]';
 
-/** De onde vem o run: manual (sem origem) ou encadeado a partir do run de outro agente. */
-export type RunOriginInfo = { origin: 'manual'; triggeredByRunId: null } | { origin: 'agent'; triggeredByRunId: string };
+/** De onde vem o run: manual, encadeado a partir do run de outro agente ou disparado por evento do GitHub. */
+export type RunOriginInfo =
+  | { origin: 'manual'; triggeredByRunId: null }
+  | { origin: 'agent'; triggeredByRunId: string }
+  | { origin: 'github'; triggeredByRunId: null };
 
 type ApprovalLogEvent = 'requested' | 'approved' | 'rejected' | 'expired' | 'interrupted';
 
@@ -80,6 +83,24 @@ export class RunExecutor {
   }
 
   /**
+   * Inicia o run sem esperar o desfecho e o registra junto com os encadeamentos (`waitForChains`). Quem chama
+   * trata o resultado (sucesso, falha ou recusa de limite) pela promessa devolvida (spec 0015, R16).
+   */
+  startInBackground(agent: Agent, input: string, origin: RunOriginInfo, depth: number): Promise<Run> {
+    const task = this.start(agent, input, origin, depth);
+    const tracked: Promise<void> = task
+      .then(
+        () => undefined,
+        () => undefined,
+      )
+      .finally(() => {
+        this.pendingChains.delete(tracked);
+      });
+    this.pendingChains.add(tracked);
+    return task;
+  }
+
+  /**
    * Roda o loop até o desfecho ou até a pausa e grava o run. O objetivo do run é a própria entrada (spec 0008, P2).
    * Falha de execução também é um run: grava e devolve, com os passos até onde foram.
    *
@@ -95,7 +116,7 @@ export class RunExecutor {
     userId: string | null = null,
     chain: ChainTotals = EMPTY_CHAIN,
   ): Promise<Run> {
-    const kind = origin.origin === 'manual' ? 'manual' : 'chained';
+    const kind: RunKind = origin.origin === 'manual' ? 'manual' : origin.origin === 'github' ? 'github' : 'chained';
     if (kind === 'manual') this.assertApprovalCapacity(agent, userId);
     const slot = this.limiter.acquire(userId, kind);
     try {
@@ -136,6 +157,7 @@ export class RunExecutor {
       initialEvents: gate.events,
       initialUsage: gate.usage,
       timeoutMs: this.limits.timeoutMs,
+      depth,
       onTransition: (event, activeMs) => this.logTransition(runId, agent.id, event, activeMs),
     });
     const context: RunContext = { runId, agent, input, ...origin, userId, startedAt, depth, chain, session };

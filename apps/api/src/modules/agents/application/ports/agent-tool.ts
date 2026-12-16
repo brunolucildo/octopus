@@ -6,7 +6,11 @@ export type AgentToolContext = {
   signal: AbortSignal;
   /** Agente dono do run: as tools de memória agem sempre sobre ele. */
   agentId: string;
+  /** Nome do agente dono do run (rodapé de rastreio das tools do GitHub, spec 0015). */
+  agentName: string;
   runId: string;
+  /** Nível do run na cadeia: o manual é 0; o disparado por issue do GitHub herda o da issue (spec 0015, R19). */
+  depth: number;
   /** Bloco de notas do run atual (memória soft); descartado quando o run termina. */
   notes: RunNotes;
 };
@@ -25,6 +29,11 @@ export type AgentTool<TInput = unknown> = {
    * **primeira** iteração, antes de qualquer resposta (spec 0011: `search_knowledge`). Depois segue livre.
    */
   callFirst?: boolean;
+  /**
+   * Tamanho máximo do resultado entregue ao modelo (spec 0015, R8). O padrão é `STEP_TEXT_MAX_LENGTH`; só a tool
+   * que declara mais recebe mais. O texto gravado no passo continua cortado no padrão.
+   */
+  maxResultChars?: number;
   inputSchema: z.ZodType<TInput>;
   execute(input: TInput, context: AgentToolContext): Promise<unknown>;
 };

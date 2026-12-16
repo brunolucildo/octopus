@@ -27,6 +27,8 @@ export type RunSessionOptions = {
   onTransition?: (event: TransitionEvent, activeMs: number) => void;
   /** Usuário dono do run, para os logs dos guardrails. */
   userId?: string | null;
+  /** Nível do run na cadeia (o manual é 0). */
+  depth?: number;
   /** Eventos dos guardrails de entrada (marcações que não bloquearam) e tokens do juiz de entrada. */
   initialEvents?: readonly GuardrailEvent[];
   initialUsage?: TokenUsage;
@@ -77,13 +79,14 @@ export class RunSession {
     this.armTimer();
 
     const gate: ApprovalGate = { request: (proposal) => this.pause(proposal) };
-    const { loop, agent, runId, memories, tools, requiresApproval, userId } = this.options;
+    const { loop, agent, runId, memories, tools, requiresApproval, userId, depth } = this.options;
     void loop
       .run({
         agent,
         trace: this.trace,
         runId,
         userId: userId ?? null,
+        depth: depth ?? 0,
         memories,
         tools,
         signal: this.controller.signal,

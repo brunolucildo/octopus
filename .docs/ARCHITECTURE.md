@@ -22,6 +22,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | Cache dos agentes   | Módulo `cache` em camadas: **L1 Redis** (`ioredis`, Docker) e **L2 Postgres** (`cache_entries`/`cache_epochs`), por decorators sobre o `ReasoningModel` (namespace `llm`) e a busca da tool `search_knowledge` (namespace `knowledge`); invalidação por época; degrada sem falhar o run; `decisionSource` no passo (spec 0012, ADR 0010 e 0011) |
 | Banco de dados      | PostgreSQL via Drizzle (`DATABASE_URL`), migrations em `apps/api/drizzle/` (ver ADR 0001)     |
 | Autenticação        | Módulo `auth` em camadas (spec 0014, ADR 0013): cadastro por allowlist, login e logout com sessão em cookie `HttpOnly`; todo endpoint, inclusive `/docs`, exige sessão, exceto `POST /auth/register` e `POST /auth/login` |
+| Integração GitHub   | Tools `create_github_issue`, `comment_github_issue`, `get_github_pull_request` e `submit_github_pr_review` sobre o `gh` do servidor (repositório fixo) e receptor `POST /webhooks/github` com assinatura HMAC que dispara agentes com o trigger `github` (spec 0015, ADR 0017); ver §2.2.7 e `GITHUB.md` |
 | Guardrails e limites | Verificação de entrada e saída dos runs, teto de tokens, concorrência e tempo (spec 0014, ADR 0014 a 0016); ver §2.2.6 |
 | Observabilidade     | Não configurada (há dependência `@nestjs/observe` no scaffold, sem setup de produto)         |
 | CI/CD               | `.github/workflows/ci.yml`: lint, tipos, build e testes (API, e2e e app) em push e PR; evals ao vivo em agendamento semanal e `workflow_dispatch` (nunca em PR) |
@@ -68,6 +69,10 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | `GUARDRAIL_JUDGE_MODEL` | `apps/api` | `gpt-4.1-mini`   | modelo do juiz opcional dos guardrails (usa `OPENAI_API_KEY`) |
 | `GUARDRAIL_JUDGE_MAX_OUTPUT_TOKENS` | `apps/api` | `300` | teto de saída de cada chamada do juiz (1 a 4 096) |
 | `EVALS_MIN_SECURITY` / `EVALS_MIN_FUNCTIONAL` / `EVALS_MAX_TOTAL_TOKENS` | `apps/api` | `95` / `85` / `500000` | só os evals ao vivo (`bun run --filter=api evals`): metas de aprovação e orçamento de tokens da execução |
+| `GITHUB_REPOSITORY` | `apps/api` | — | `owner/name` fixo das tools do GitHub e do webhook; ausente ou inválido: tools "GitHub não configurado." e webhook `503` |
+| `GITHUB_WEBHOOK_SECRET` | `apps/api` | — | só servidor; segredo da assinatura `X-Hub-Signature-256`; ausente: webhook `503`; nunca logado |
+| `GH_TOKEN`       | `apps/api` | — | opcional; fixa a identidade do `gh` no servidor (senão vale a conta ativa) |
+| `GITHUB_MAX_CONCURRENT_RUNS` | `apps/api` | `3` | runs simultâneos de origem `github` (1 a 100); acima disso o webhook responde `503` |
 | `PORT`           | `apps/api` | `3002`                   |                                                    |
 | `CORS_ORIGINS`   | `apps/api` | `http://localhost:5173`  | origens do app, separadas por vírgula              |
 
@@ -118,7 +123,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 
 ### 2.2.6 Segurança dos agentes (spec 0014, ADR 0013 a 0016)
 
-**Autenticação.** `AuthGuard` é `APP_GUARD`: nega por padrão; só `@Public()` em `POST /auth/register` e `POST /auth/login` abre rota. A sessão é um cookie `session` (`HttpOnly`, `SameSite=Lax`, `Secure` em produção) cujo valor é aleatório; o banco guarda só o **hash sha256**. Senhas com `scrypt` do `node:crypto`. Escritas (`POST/PUT/PATCH/DELETE`) conferem `Origin`: aceito se estiver em `CORS_ORIGINS` ou for igual ao `Host`, ou se vier sem `Origin`. Login erra com a mesma mensagem para e-mail inexistente e senha errada; limites em memória por instância: 5 falhas/15 min por par e-mail+IP, 30/15 min por IP no login e 10/h por IP no cadastro (`429` com `Retry-After`). `/docs`, `/docs-json` e `/docs-yaml` não são rotas do Nest e passam pelo middleware `protectDocs`. O teste `test/auth-matrix.e2e-spec.ts` percorre todas as rotas registradas e falha se uma nova nascer pública sem estar na lista fixa. Cada run grava `started_by_user_id` e cada decisão de aprovação, `decidedByUserId`. Conta de usuário é compartilhada: qualquer usuário autenticado vê todos os agentes (sem isolamento por dono nesta fase) e a exclusão de conta está fora do escopo.
+**Autenticação.** `AuthGuard` é `APP_GUARD`: nega por padrão; só `@Public()` em `POST /auth/register`, `POST /auth/login` e `POST /webhooks/github` (esta autenticada por assinatura HMAC, §2.2.7) abre rota. A sessão é um cookie `session` (`HttpOnly`, `SameSite=Lax`, `Secure` em produção) cujo valor é aleatório; o banco guarda só o **hash sha256**. Senhas com `scrypt` do `node:crypto`. Escritas (`POST/PUT/PATCH/DELETE`) conferem `Origin`: aceito se estiver em `CORS_ORIGINS` ou for igual ao `Host`, ou se vier sem `Origin`. Login erra com a mesma mensagem para e-mail inexistente e senha errada; limites em memória por instância: 5 falhas/15 min por par e-mail+IP, 30/15 min por IP no login e 10/h por IP no cadastro (`429` com `Retry-After`). `/docs`, `/docs-json` e `/docs-yaml` não são rotas do Nest e passam pelo middleware `protectDocs`. O teste `test/auth-matrix.e2e-spec.ts` percorre todas as rotas registradas e falha se uma nova nascer pública sem estar na lista fixa. Cada run grava `started_by_user_id` e cada decisão de aprovação, `decidedByUserId`. Conta de usuário é compartilhada: qualquer usuário autenticado vê todos os agentes (sem isolamento por dono nesta fase) e a exclusão de conta está fora do escopo.
 
 **Guardrails.** Código em `domain/guardrails/` (detectores puros) e `application/guardrail-service.ts`.
 - *Entrada* (antes de gastar tokens): segredo (`secret_in_input`, sempre bloqueia) e heurística de injeção em pt/en (`prompt_injection`, `block` ou `flag`). Run manual bloqueado responde `422 {rule}` e **não cria run**; run encadeado bloqueado fica no histórico (`failed`, `guardrail_blocked`) sem o conteúdo.
@@ -133,6 +138,14 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 
 **Evals.** Offline (`apps/api/evals/offline`, dentro de `bun run --filter=api test`): corpora sintéticos de ataques e entradas benignas, sem rede. Ao vivo (`bun run --filter=api evals`, `apps/api/evals/live`): o pipeline real contra a OpenAI, casos em `evals/cases/`; sai com código ≠ 0 se segurança < 95 %, funcionalidade < 85 %, orçamento de tokens estourado, queda de mais de 5 pontos sobre `evals/baseline.json` ou falha fora da linha de base. Ver `TESTING.md`.
 
+### 2.2.7 GitHub (spec 0015, ADR 0017)
+
+- **Tools** (`infrastructure/tools/github/`) sobre o port `GithubGateway`, implementado por `GhCliGithubGateway` (`infrastructure/github/`) com o `CommandExecutor` (sem shell, `stdin` para conteúdo longo, 30 s, ambiente mínimo + `GH_TOKEN`). O repositório é `GITHUB_REPOSITORY`; nenhuma tool o recebe. `create_github_issue` (`sensitive`; ≤ 3 por run; rodapé com a profundidade da cadeia), `comment_github_issue` (`sensitive`), `get_github_pull_request` (diff paginado; `maxResultChars` 12 000) e `submit_github_pr_review` (`sensitive`; Conventional Comments validados, **veredito calculado pela tool**, fallbacks para linha fora do diff e autor = revisor). Regras puras em `domain/github/`.
+- **`AgentTool.maxResultChars`** (opt-in; padrão 2 000): o texto maior vai ao modelo por um mapa local do run e o passo gravado continua em 2 000. `AgentToolContext` ganhou `agentName` e `depth`.
+- **Receptor** `POST /webhooks/github` (`GithubWebhookController` + `ReceiveGithubEventUseCase`): `@Public()`, autenticado por HMAC-SHA256 do corpo bruto (lido por `captureGithubWebhookBody` antes do parser JSON, teto de 1 MiB); `ping` → 200; só `issues.opened` e `pull_request.opened|ready_for_review` do repositório configurado, de `OWNER`/`MEMBER`/`COLLABORATOR`, sem rascunho nem fork (`202 {ignored}` nos demais). Um run (`origin: 'github'`, sem usuário) por agente ativo com o trigger `github` do evento (máx. 5), em segundo plano; entrada ≤ 10 000 caracteres com o texto de terceiros delimitado como dado e passando pelos guardrails.
+- **Idempotência e freios**, em memória: entrega e objeto (issue; PR + `headSha`) por 24 h (`GithubDeliveryRegistry`; run que falha libera a marca); profundidade de cadeia lida do rodapé da issue (≥ 3 é ignorada); teto de `GITHUB_MAX_CONCURRENT_RUNS` em `RunLimiter` (vaga global + `githubActive`; tudo ou nada; `503 {error:'ocupado'}` sem registrar a entrega).
+- Sem migration: `agents.trigger` é `jsonb` e `agent_runs.origin` é `text`. Operação e definição dos dois agentes: `GITHUB.md`.
+
 ### 2.3 Tools dos agentes
 
 - Cada tool é um `AgentTool` (`id`, `description`, `inputSchema` Zod, `execute`) em `apps/api/src/modules/agents/infrastructure/tools/`, registrada no `StaticToolRegistry`. `id` só com letras, números, `_` e `-`.
@@ -144,6 +157,8 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 - **Trigger `agent`:** ao fim de um run `completed` de A, o `RunAgentUseCase` dispara B (destino ativo) em segundo plano, com a saída de A (até 10 000 caracteres) como entrada; run com `origin: 'agent'` e `triggeredByRunId`; profundidade máxima 5, sem ciclos (validado ao salvar). Em processo, sem fila: um restart perde cadeias em andamento.
 - `search_knowledge` (`{ query, topK? }`): busca por similaridade na base de conhecimento (§2.2.3); não sensível; o conteúdo devolvido é dado, não instrução. É **tool prioritária** (`AgentTool.callFirst`): se estiver liberada ao agente e o modo for `loop`, o loop passa `forcedToolId` ao modelo na **1ª iteração** (Mastra `toolChoice: { type: 'tool', toolName }`), então o agente nunca responde sem consultar a base; depois o modelo volta a escolher livremente. Em `single_shot` não há tools, logo não há consulta.
 - `remember` (`{ key, content }`), `forget` (`{ key }`) e `note` (`{ key, content }`): memória dos agentes (§2.2.2). Recebem no `AgentToolContext` o `agentId`, o `runId` e o `RunNotes` do run; agem sempre sobre o agente dono do run. O `StaticToolRegistry` recebe o `MemoriesRepository` por injeção.
+- `create_github_issue`, `comment_github_issue`, `get_github_pull_request`, `submit_github_pr_review`: ver §2.2.7. As três que escrevem são `sensitive`.
+- **Trigger `github`:** `{ event: 'issue_opened' | 'pull_request_opened' }`; dispara o agente pelo webhook assinado (§2.2.7); exclusivo, como os demais triggers.
 - Mensagens de erro de tool vão ao modelo: nunca incluir segredo. Testes injetam `fetch` falso (sem rede).
 
 ## 3. Stack
@@ -246,6 +261,7 @@ apps/app/src/
 | Guardrails dos agentes | Detectores no domínio, juiz opcional que falha fechado, segredo sempre redigido | `.adrs/0014-*` |
 | Limites de tokens, tempo e concorrência | `RunLimits` do ambiente, orçamento por run e por cadeia | `.adrs/0015-*` |
 | Evals de segurança | Offline no CI e ao vivo agendado, com linha de base | `.adrs/0016-*` |
+| Integração GitHub | Tools sobre o `gh` do servidor, webhook assinado por HMAC, trigger `github`, repositório fixo | `.adrs/0017-*` |
 
 ## 6. Dúvidas e lacunas conhecidas
 

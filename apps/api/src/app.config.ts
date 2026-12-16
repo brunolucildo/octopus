@@ -2,6 +2,7 @@ import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { protectDocs } from './modules/auth/interface/http/docs-auth.middleware.js';
+import { captureGithubWebhookBody, GITHUB_WEBHOOK_PATH } from './modules/agents/interface/http/github-webhook-raw-body.js';
 import { RAG_TEXT_BODY_MAX_BYTES } from './modules/rag/domain/limits.js';
 
 /**
@@ -11,6 +12,8 @@ import { RAG_TEXT_BODY_MAX_BYTES } from './modules/rag/domain/limits.js';
  */
 export function configureApp(app: NestExpressApplication): void {
   app.useGlobalPipes(new StandardSchemaValidationPipe());
+  // O webhook do GitHub precisa do corpo bruto para conferir a assinatura: vem antes do parser JSON.
+  app.use(GITHUB_WEBHOOK_PATH, captureGithubWebhookBody);
   app.useBodyParser('json', { limit: RAG_TEXT_BODY_MAX_BYTES });
 }
 
