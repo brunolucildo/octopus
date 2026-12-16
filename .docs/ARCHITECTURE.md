@@ -1,7 +1,7 @@
 # Arquitetura
 
 > **Público:** quem precisa entender a estrutura técnica antes de alterar o projeto.
-> **Verificado contra o código em:** 2026-12-09.
+> **Verificado contra o código em:** 2026-12-16.
 
 ## 1. Visão em uma frase
 
@@ -21,8 +21,9 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | Base de conhecimento (RAG) | Módulo `rag` em camadas (`/rag`): ingestão de texto e arquivos `.md/.txt/.pdf/.doc/.docx`, chunking, embeddings OpenAI e **Pinecone Local** (Docker, só em memória) por REST; a tool `search_knowledge` dos agentes consulta a base por um port (spec 0011, ADR 0008) |
 | Cache dos agentes   | Módulo `cache` em camadas: **L1 Redis** (`ioredis`, Docker) e **L2 Postgres** (`cache_entries`/`cache_epochs`), por decorators sobre o `ReasoningModel` (namespace `llm`) e a busca da tool `search_knowledge` (namespace `knowledge`); invalidação por época; degrada sem falhar o run; `decisionSource` no passo (spec 0012, ADR 0010 e 0011) |
 | Banco de dados      | PostgreSQL via Drizzle (`DATABASE_URL`), migrations em `apps/api/drizzle/` (ver ADR 0001)     |
-| Autenticação        | Módulo `auth` em camadas (spec 0014, ADR 0013): cadastro por allowlist, login e logout com sessão em cookie `HttpOnly`; todo endpoint, inclusive `/docs`, exige sessão, exceto `POST /auth/register` e `POST /auth/login` |
+| Autenticação        | Módulo `auth` em camadas (spec 0014, ADR 0013): cadastro por allowlist, login e logout com sessão em cookie `HttpOnly`; todo endpoint, inclusive `/docs`, exige sessão, exceto `POST /auth/register`, `POST /auth/login` e, **só com `MCP_ENABLED=true`**, `/mcp` (§2.2.8) |
 | Integração GitHub   | Tools `create_github_issue`, `comment_github_issue`, `get_github_pull_request` e `submit_github_pr_review` sobre o `gh` do servidor (repositório fixo) e receptor `POST /webhooks/github` com assinatura HMAC que dispara agentes com o trigger `github` (spec 0015, ADR 0017); ver §2.2.7 e `GITHUB.md` |
+| Servidor MCP        | Módulo `mcp` (spec 0016, ADR 0018): `POST /mcp` (Streamable HTTP, sem estado) com as tools `list_agents`, `create_agent` e `update_agent` sobre os mesmos casos de uso da API REST; **opt-in** por `MCP_ENABLED` (padrão desligado) e **sem autenticação** quando ligado; ver §2.2.8 |
 | Guardrails e limites | Verificação de entrada e saída dos runs, teto de tokens, concorrência e tempo (spec 0014, ADR 0014 a 0016); ver §2.2.6 |
 | Observabilidade     | Não configurada (há dependência `@nestjs/observe` no scaffold, sem setup de produto)         |
 | CI/CD               | `.github/workflows/ci.yml`: lint, tipos, build e testes (API, e2e e app) em push e PR; evals ao vivo em agendamento semanal e `workflow_dispatch` (nunca em PR) |
@@ -73,6 +74,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | `GITHUB_WEBHOOK_SECRET` | `apps/api` | — | só servidor; segredo da assinatura `X-Hub-Signature-256`; ausente: webhook `503`; nunca logado |
 | `GH_TOKEN`       | `apps/api` | — | opcional; fixa a identidade do `gh` no servidor (senão vale a conta ativa) |
 | `GITHUB_MAX_CONCURRENT_RUNS` | `apps/api` | `3` | runs simultâneos de origem `github` (1 a 100); acima disso o webhook responde `503` |
+| `MCP_ENABLED`    | `apps/api` | `false`                  | `true` liga o servidor MCP em `POST /mcp`, **sem autenticação** (ADR 0018); vazio/ausente = desligado (`/mcp` responde `404`); valor diferente de `true`/`false` impede a API de subir; lido na montagem, reinicie ao mudar |
 | `PORT`           | `apps/api` | `3002`                   |                                                    |
 | `CORS_ORIGINS`   | `apps/api` | `http://localhost:5173`  | origens do app, separadas por vírgula              |
 
@@ -123,7 +125,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 
 ### 2.2.6 Segurança dos agentes (spec 0014, ADR 0013 a 0016)
 
-**Autenticação.** `AuthGuard` é `APP_GUARD`: nega por padrão; só `@Public()` em `POST /auth/register`, `POST /auth/login` e `POST /webhooks/github` (esta autenticada por assinatura HMAC, §2.2.7) abre rota. A sessão é um cookie `session` (`HttpOnly`, `SameSite=Lax`, `Secure` em produção) cujo valor é aleatório; o banco guarda só o **hash sha256**. Senhas com `scrypt` do `node:crypto`. Escritas (`POST/PUT/PATCH/DELETE`) conferem `Origin`: aceito se estiver em `CORS_ORIGINS` ou for igual ao `Host`, ou se vier sem `Origin`. Login erra com a mesma mensagem para e-mail inexistente e senha errada; limites em memória por instância: 5 falhas/15 min por par e-mail+IP, 30/15 min por IP no login e 10/h por IP no cadastro (`429` com `Retry-After`). `/docs`, `/docs-json` e `/docs-yaml` não são rotas do Nest e passam pelo middleware `protectDocs`. O teste `test/auth-matrix.e2e-spec.ts` percorre todas as rotas registradas e falha se uma nova nascer pública sem estar na lista fixa. Cada run grava `started_by_user_id` e cada decisão de aprovação, `decidedByUserId`. Conta de usuário é compartilhada: qualquer usuário autenticado vê todos os agentes (sem isolamento por dono nesta fase) e a exclusão de conta está fora do escopo.
+**Autenticação.** `AuthGuard` é `APP_GUARD`: nega por padrão; só `@Public()` em `POST /auth/register`, `POST /auth/login` e `POST /webhooks/github` (esta autenticada por assinatura HMAC, §2.2.7) abre rota; **exceção temporária** (ADR 0018): com `MCP_ENABLED=true`, o endpoint `/mcp` também é público e **sem autenticação** (§2.2.8). A sessão é um cookie `session` (`HttpOnly`, `SameSite=Lax`, `Secure` em produção) cujo valor é aleatório; o banco guarda só o **hash sha256**. Senhas com `scrypt` do `node:crypto`. Escritas (`POST/PUT/PATCH/DELETE`) conferem `Origin`: aceito se estiver em `CORS_ORIGINS` ou for igual ao `Host`, ou se vier sem `Origin`. Login erra com a mesma mensagem para e-mail inexistente e senha errada; limites em memória por instância: 5 falhas/15 min por par e-mail+IP, 30/15 min por IP no login e 10/h por IP no cadastro (`429` com `Retry-After`). `/docs`, `/docs-json` e `/docs-yaml` não são rotas do Nest e passam pelo middleware `protectDocs`. O teste `test/auth-matrix.e2e-spec.ts` percorre todas as rotas registradas e falha se uma nova nascer pública sem estar na lista fixa. Cada run grava `started_by_user_id` e cada decisão de aprovação, `decidedByUserId`. Conta de usuário é compartilhada: qualquer usuário autenticado vê todos os agentes (sem isolamento por dono nesta fase) e a exclusão de conta está fora do escopo.
 
 **Guardrails.** Código em `domain/guardrails/` (detectores puros) e `application/guardrail-service.ts`.
 - *Entrada* (antes de gastar tokens): segredo (`secret_in_input`, sempre bloqueia) e heurística de injeção em pt/en (`prompt_injection`, `block` ou `flag`). Run manual bloqueado responde `422 {rule}` e **não cria run**; run encadeado bloqueado fica no histórico (`failed`, `guardrail_blocked`) sem o conteúdo.
@@ -145,6 +147,15 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 - **Receptor** `POST /webhooks/github` (`GithubWebhookController` + `ReceiveGithubEventUseCase`): `@Public()`, autenticado por HMAC-SHA256 do corpo bruto (lido por `captureGithubWebhookBody` antes do parser JSON, teto de 1 MiB); `ping` → 200; só `issues.opened` e `pull_request.opened|ready_for_review` do repositório configurado, de `OWNER`/`MEMBER`/`COLLABORATOR`, sem rascunho nem fork (`202 {ignored}` nos demais). Um run (`origin: 'github'`, sem usuário) por agente ativo com o trigger `github` do evento (máx. 5), em segundo plano; entrada ≤ 10 000 caracteres com o texto de terceiros delimitado como dado e passando pelos guardrails.
 - **Idempotência e freios**, em memória: entrega e objeto (issue; PR + `headSha`) por 24 h (`GithubDeliveryRegistry`; run que falha libera a marca); profundidade de cadeia lida do rodapé da issue (≥ 3 é ignorada); teto de `GITHUB_MAX_CONCURRENT_RUNS` em `RunLimiter` (vaga global + `githubActive`; tudo ou nada; `503 {error:'ocupado'}` sem registrar a entrega).
 - Sem migration: `agents.trigger` é `jsonb` e `agent_runs.origin` é `text`. Operação e definição dos dois agentes: `GITHUB.md`.
+
+### 2.2.8 Servidor MCP (spec 0016, ADR 0018)
+
+- **O que é:** servidor MCP dentro da API, com o pacote `@nestjs/mcp` (`apps/api/src/modules/mcp`). `AgentsMcpModule.forRoot()` lê `MCP_ENABLED` na montagem do `AppModule`: desligado, o módulo é vazio e `POST /mcp` responde `404`; ligado, importa `McpModule.forRoot` (endpoint em `/mcp`, Streamable HTTP, **sem estado**, `include` só este módulo, `decorators: [Public()]`) e registra `AgentsMcpTools`. A API registra um aviso de que o endpoint está **sem autenticação**.
+- **Tools** (`interface/mcp/agents-mcp.tools.ts`), só estas três: `list_agents` (sem argumentos; `{ agents }` com o mesmo contrato do `GET /agents`), `create_agent` (entrada = `createAgentSchema`; `{ agent }`) e `update_agent` (entrada = `id` + `updateAgentShape`, ao menos um campo além do `id`; semântica do `PATCH`, `null` limpa `description`, `defaultPrompt` e `trigger`; `{ agent }`). Resultado: `structuredContent` + texto JSON. Chamam `ListAgentsUseCase`, `CreateAgentUseCase` e `UpdateAgentUseCase` (exportados pelo `AgentsModule`) e usam `toAgentResponse` (extraído do controller): nenhuma regra de agente é duplicada.
+- **Erros:** falha do `inputSchema` vira `isError: true` pelo pacote (mensagem por campo em pt-BR, com prefixo do SDK em inglês); erro de domínio vira `BadRequest`/`Conflict`/`NotFound` com as mensagens da API (`map-mcp-error.ts`); tool desconhecida lista os ids válidos do catálogo; erro inesperado vira "Erro interno inesperado. Tente novamente." (o pacote entregaria "Internal server error" em inglês).
+- **Logs:** um `agents.mcp.tool` por chamada (tool, desfecho, `agentId`, duração) e, para erro inesperado, só o tipo do erro: nunca `instructions`, `description`, `defaultPrompt` nem a mensagem do erro.
+- **Segurança (limitação assumida):** sem autenticação, quem alcançar `/mcp` cria, edita e **lê** todos os agentes (inclusive instruções e webhooks); ligue só em ambiente local ou de confiança. O `Origin` do `AuthGuard` global continua valendo (origem não permitida recebe `403`) e o pacote tem o seu (`allowedOrigins`, padrão localhost); `allowedHosts` está desligado. `auth-matrix.e2e-spec.ts` (flag desligada) e `mcp-auth-matrix.e2e-spec.ts` (ligada, com `ALL /mcp` na lista pública) guardam a exceção. Agentes não registram quem os criou ou alterou.
+- **Fora desta fase:** `get_agent`, `delete_agent`, runs, memória, RAG e GitHub como tools MCP; resources e prompts; `stdio`; autenticação do MCP (spec futura).
 
 ### 2.3 Tools dos agentes
 
@@ -262,6 +273,7 @@ apps/app/src/
 | Limites de tokens, tempo e concorrência | `RunLimits` do ambiente, orçamento por run e por cadeia | `.adrs/0015-*` |
 | Evals de segurança | Offline no CI e ao vivo agendado, com linha de base | `.adrs/0016-*` |
 | Integração GitHub | Tools sobre o `gh` do servidor, webhook assinado por HMAC, trigger `github`, repositório fixo | `.adrs/0017-*` |
+| Servidor MCP | `@nestjs/mcp`, `POST /mcp` Streamable HTTP sem estado, opt-in (`MCP_ENABLED`), público sem autenticação nesta fase | `.adrs/0018-*` |
 
 ## 6. Dúvidas e lacunas conhecidas
 

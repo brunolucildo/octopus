@@ -133,5 +133,7 @@ import { ToolsController } from './interface/http/tools.controller.js';
     ClearAgentMemoriesUseCase,
     ListToolsUseCase,
   ],
+  // O módulo MCP (spec 0016) chama os mesmos casos de uso e consulta o catálogo para orientar o cliente.
+  exports: [CreateAgentUseCase, ListAgentsUseCase, UpdateAgentUseCase, TOOL_REGISTRY],
 })
 export class AgentsModule {}

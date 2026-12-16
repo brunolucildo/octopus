@@ -21,7 +21,6 @@ import {
   ApiOkResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Agent } from '../../domain/agent.js';
 import { AgentNameConflictError, AgentNotFoundError, AgentValidationError } from '../../domain/errors.js';
 import { CreateAgentUseCase } from '../../application/use-cases/create-agent.use-case.js';
 import { DeleteAgentUseCase } from '../../application/use-cases/delete-agent.use-case.js';
@@ -35,26 +34,7 @@ import {
   type CreateAgentBody,
   type UpdateAgentBody,
 } from './agent.schemas.js';
-
-function toResponse(agent: Agent) {
-  return {
-    id: agent.id,
-    name: agent.name,
-    description: agent.description,
-    instructions: agent.instructions,
-    model: agent.model,
-    temperature: agent.temperature,
-    executionMode: agent.executionMode,
-    defaultPrompt: agent.defaultPrompt,
-    allowedTools: agent.allowedTools,
-    requiresApproval: agent.requiresApproval,
-    guardrails: agent.guardrails,
-    trigger: agent.trigger,
-    status: agent.status,
-    createdAt: agent.createdAt.toISOString(),
-    updatedAt: agent.updatedAt.toISOString(),
-  };
-}
+import { toAgentResponse as toResponse } from './agent.response.js';
 
 @ApiTags('agents')
 @Controller('agents')
