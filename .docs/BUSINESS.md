@@ -100,7 +100,7 @@ Estas decisões afetam modelo de dados, API e arquitetura. Não as assuma sem va
 
 - Nenhuma execução sem registro rastreável (quem/o quê/quando/resultado), respeitando privacidade.
 - Segredos (chaves de API, tokens) nunca são expostos ao cliente nem logados, e **nenhuma resposta de agente os entrega**: segredo na saída é sempre redigido.
-- Nenhuma rota é pública, exceto cadastro e login; rota nova nasce privada.
+- Nenhuma rota é pública, exceto cadastro e login; rota nova nasce privada. **Exceções:** o webhook assinado do GitHub (spec 0015) e, **só com `MCP_ENABLED=true`** (padrão desligado), o endpoint `/mcp` do servidor MCP, que nesta fase não tem autenticação (spec 0016, ADR 0018); uma spec futura deve autenticá-lo.
 - Todo run tem limite de tokens e de tempo; nada roda sem teto.
 - O comportamento do agente deve ser reproduzível a partir da sua definição/versão.
 - Falhas de execução devem ser explícitas e diagnosticáveis (erro claro, sem engolir exceção).

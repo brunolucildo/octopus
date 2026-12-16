@@ -7,6 +7,7 @@ import { AppService } from './app.service.js';
 import { AgentsModule } from './modules/agents/agents.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { CacheModule } from './modules/cache/cache.module.js';
+import { AgentsMcpModule } from './modules/mcp/agents-mcp.module.js';
 import { RagModule } from './modules/rag/rag.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -32,6 +33,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CacheModule,
     AgentsModule,
     RagModule,
+    // Opt-in (`MCP_ENABLED`, padrão desligado): sem a flag é um módulo vazio (spec 0016).
+    AgentsMcpModule.forRoot(),
   ],
   controllers: [AppController],
   providers: [AppService],

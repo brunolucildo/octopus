@@ -64,7 +64,7 @@ Regras práticas:
 - Prefira os pacotes first-party do Nest quando o problema se encaixar (config, validation, swagger, etc.), antes de adicionar lib paralela.
 - Validação pode usar Standard Schema (`@Body({ schema })`) conforme a doc do Nest 12.
 - Não use `console.log` em código de produto; use logger estruturado.
-- **Toda rota é privada por padrão** (spec 0014): o `AuthGuard` global nega sem sessão. Para abrir uma rota é preciso `@Public()` **e** entrada na lista do `test/auth-matrix.e2e-spec.ts`, que falha se uma rota nova nascer pública. Dentro de um handler, o usuário vem de `@CurrentUser()`.
+- **Toda rota é privada por padrão** (spec 0014): o `AuthGuard` global nega sem sessão. Para abrir uma rota é preciso `@Public()` **e** entrada na lista do `test/auth-matrix.e2e-spec.ts`, que falha se uma rota nova nascer pública. Única exceção condicional: `/mcp` com `MCP_ENABLED=true` (ADR 0018), coberto por `test/mcp-auth-matrix.e2e-spec.ts`; o descobridor de rotas é `test/support/routes.ts`. Dentro de um handler, o usuário vem de `@CurrentUser()`.
 - Limites de tokens, tempo e concorrência vivem em `RunLimits` (`domain/run-limits.ts`), lidos do ambiente no boot; valor inválido impede a API de subir. Não espalhe constantes de limite: injete `RUN_LIMITS`.
 - Detectores de guardrail são funções puras em `domain/guardrails/` (sem Nest, sem rede); a orquestração (juiz, eventos, logs) fica em `application/guardrail-service.ts`. Evento de guardrail e log **nunca** carregam o conteúdo barrado. Ao adicionar um padrão de injeção ou de segredo, acrescente o caso ao corpus de `apps/api/evals/corpora/` (e um benigno parecido).
 - **Timeouts de proxy** (R24): o servidor fixa `requestTimeout = RUN_TIMEOUT_MS + 60 s` e `headersTimeout = 30 s` em `server-timeouts.ts`. Qualquer proxy/balanceador na frente da API precisa de timeout de leitura maior que isso; ao mudar `RUN_TIMEOUT_MS`, revise o do proxy.
@@ -121,6 +121,7 @@ Regras:
 - Não atualize versões fora do escopo.
 - Dependências da base de conhecimento (spec 0011, ADR 0008), em `apps/api`: `unpdf` (PDF), `mammoth` (`.docx`) e `word-extractor` (`.doc`; declaração de tipos em `src/types/word-extractor.d.ts`). Pinecone e OpenAI são acessados por `fetch`, sem SDK.
 - Dependência do cache (spec 0012, ADR 0011), em `apps/api`: `ioredis` (cliente do L1 Redis, atrás da interface `RedisClientLike`).
+- Dependências do servidor MCP (spec 0016, ADR 0018), em `apps/api`: `@nestjs/mcp` (pacote oficial do Nest: endpoint Streamable HTTP, descoberta de `@Tool()` e guards) e `@modelcontextprotocol/server` (peer, SDK do protocolo). O peer `@modelcontextprotocol/client` só serve ao helper `@nestjs/mcp/testing` e **não** foi instalado: os e2e falam JSON-RPC por supertest.
 
 ### 9.1 Serviços locais
 
