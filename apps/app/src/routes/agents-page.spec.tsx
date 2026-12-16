@@ -200,7 +200,12 @@ function installFakeApi(
 }
 
 function renderPage({ withToaster = false }: { withToaster?: boolean } = {}) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  // `useToolsQuery` define o próprio `retry` (uma repetição em erro de rede/5xx), que vale mais que o
+  // `retry: false` padrão. Sem `retryDelay: 0` o erro do catálogo só aparece após 1 s de espera, o
+  // mesmo limite do `findBy*`, e o teste passa ou falha conforme a carga da máquina.
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, retryDelay: 0 } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <AgentsPage />
