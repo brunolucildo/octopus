@@ -1,4 +1,4 @@
-import { paginatePullRequest, PULL_REQUEST_PAGE_CHARS, type PullRequestData } from './pull-request-pages.js';
+import { isGeneratedFile, paginatePullRequest, PULL_REQUEST_PAGE_CHARS, type PullRequestData } from './pull-request-pages.js';
 
 const pr = (files: PullRequestData['files'], body = 'descrição'): PullRequestData => ({
   number: 7,
@@ -45,4 +45,50 @@ describe('paginatePullRequest', () => {
   it('PR sem arquivos devolve uma página vazia', () => {
     expect(paginatePullRequest(pr([]))).toHaveLength(1);
   });
+
+  it('a página 1 traz o índice de todos os arquivos, mesmo os de páginas seguintes', () => {
+    const big = `@@ -0,0 +1 @@\n+${'x'.repeat(5_000)}`;
+    const pages = paginatePullRequest(pr([file('a.ts', big), file('b.ts', big), file('c.ts', big), file('d.ts', big)]));
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages[0]?.pullRequest?.index).toEqual(['modified +1 -0 a.ts', 'modified +1 -0 b.ts', 'modified +1 -0 c.ts', 'modified +1 -0 d.ts']);
+    expect(pages[0]?.pullRequest?.indexTruncated).toBeUndefined();
+    expect(pages.slice(1).every((p) => p.pullRequest === undefined)).toBe(true);
+  });
+
+  it('corta o índice no orçamento e marca indexTruncated, sem estourar a página', () => {
+    const files = Array.from({ length: 400 }, (_, i) => file(`src/modulo/arquivo-${i}.ts`, null));
+    const [first] = paginatePullRequest(pr(files));
+    expect(first?.pullRequest?.indexTruncated).toBe(true);
+    expect(first?.pullRequest?.index.length).toBeLessThan(400);
+    expect(first?.pullRequest?.changedFiles).toBe(400);
+    expect(JSON.stringify(first).length).toBeLessThanOrEqual(PULL_REQUEST_PAGE_CHARS + 600);
+  });
+
+  it('paths limita as páginas aos arquivos pedidos e lista os desconhecidos', () => {
+    const big = `@@ -0,0 +1 @@\n+${'x'.repeat(5_000)}`;
+    const pages = paginatePullRequest(pr([file('a.ts', big), file('b.ts', big), file('c.ts', '@@ -1 +1 @@\n+z')]), { paths: ['c.ts', 'nao-existe.ts'] });
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.files.map((f) => f.path)).toEqual(['c.ts']);
+    expect(pages[0]?.unknownPaths).toEqual(['nao-existe.ts']);
+    expect(pages[0]?.pullRequest).toMatchObject({ changedFiles: 3 });
+    expect(pages[0]?.pullRequest?.index).toHaveLength(3);
+  });
+
+  it('lockfile e artefato gerado vêm sem diff e não consomem páginas', () => {
+    const huge = `@@ -0,0 +1 @@\n+${'x'.repeat(50_000)}`;
+    const pages = paginatePullRequest(pr([file('bun.lock', huge), file('apps/api/tsconfig.build.tsbuildinfo', huge), file('src/a.ts', '@@ -1 +1 @@\n+z')]));
+    expect(pages).toHaveLength(1);
+    expect(pages[0]?.files.find((f) => f.path === 'bun.lock')).toMatchObject({ patch: null, note: expect.stringContaining('gerado') });
+    expect(pages[0]?.files.find((f) => f.path === 'src/a.ts')?.patch).toBe('@@ -1 +1 @@\n+z');
+  });
+});
+
+describe('isGeneratedFile', () => {
+  it.each(['bun.lock', 'apps/app/package-lock.json', 'pnpm-lock.yaml', 'x/tsconfig.build.tsbuildinfo', 'public/app.min.js', 'dist/index.js', 'apps/api/dist/main.js'])(
+    '%s é gerado',
+    (path) => expect(isGeneratedFile(path)).toBe(true),
+  );
+  it.each(['src/lock.ts', 'docs/dist-notes.md', 'src/distribution/a.ts', 'package.json', 'src/min.js'])('%s não é gerado', (path) =>
+    expect(isGeneratedFile(path)).toBe(false),
+  );
 });
