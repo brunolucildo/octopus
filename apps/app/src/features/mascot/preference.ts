@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /** Chave do `localStorage` (spec 0006, R7). */
-export const MASCOT_STORAGE_KEY = "multi-agents:mascot";
+export const MASCOT_STORAGE_KEY = "octopus:mascot";
 
 type Listener = () => void;
 

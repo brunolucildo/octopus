@@ -5,7 +5,7 @@ import { Public } from '../auth/interface/http/public.decorator.js';
 import { loadMcpConfig } from './domain/mcp-config.js';
 import { AgentsMcpTools } from './interface/mcp/agents-mcp.tools.js';
 
-export const MCP_SERVER_NAME = 'multi-agents';
+export const MCP_SERVER_NAME = 'octopus';
 export const MCP_SERVER_VERSION = '1.0.0';
 
 /**

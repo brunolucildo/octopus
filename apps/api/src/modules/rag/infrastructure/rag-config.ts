@@ -29,7 +29,7 @@ export function loadRagConfig(env: Env = process.env): RagConfig {
   return {
     controllerUrl: valueOrDefault(env.PINECONE_CONTROLLER_URL, 'http://localhost:5080').replace(/\/+$/, ''),
     apiKey: valueOrDefault(env.PINECONE_API_KEY, 'pclocal'),
-    indexName: valueOrDefault(env.PINECONE_INDEX_NAME, 'multi-agents-rag'),
+    indexName: valueOrDefault(env.PINECONE_INDEX_NAME, 'octopus-rag'),
     embeddingModel,
     dimension: EMBEDDING_DIMENSIONS[embeddingModel],
   };

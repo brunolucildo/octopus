@@ -184,7 +184,7 @@ Como validar que a spec foi atendida:
 | Premissa: textos em pt-BR e datas exibidas em formato legível pt-BR (usando `Intl` quando aplicável). | Consistência com API/docs. | Não | Engenharia |
 | Premissa: uso local/privado, sem auth; API e app sem exposição pública neste corte. | Limita risco de segurança operacional. | Não | Usuário/produto |
 | Dependência: CORS na API para origem do app (`http://localhost:5173` por padrão). | Sem isso, o CRUD não funciona no browser. | Resolvida: `enableCors` em `apps/api/src/main.ts` com `CORS_ORIGINS`. | Engenharia |
-| Pergunta aberta: o nome de produto na UI deve ser “Multi-Agents” (nome do repo) ou outro? | Afeta título/logo/copy do header. | Não (default: “Multi-Agents”) | Usuário/produto |
+| Pergunta aberta: o nome de produto na UI deve ser “Octopus” (nome do repo) ou outro? | Afeta título/logo/copy do header. | Não (default: “Octopus”) | Usuário/produto |
 
 ## 12. Refinamento
 

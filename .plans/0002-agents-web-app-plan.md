@@ -73,4 +73,4 @@ R1–R14 da spec (`.specs/0002-agents-web-app.md`). R15 (busca/filtro) é Won't 
 
 ## Perguntas abertas
 
-Nome do produto na UI: adotado "Multi-Agents" (default da spec).
+Nome do produto na UI: adotado "Octopus" (default da spec).

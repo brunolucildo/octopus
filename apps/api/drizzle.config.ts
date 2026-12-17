@@ -5,6 +5,6 @@ export default defineConfig({
   schema: './src/db/schema.ts',
   out: './drizzle',
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/multi_agents',
+    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/octopus',
   },
 });

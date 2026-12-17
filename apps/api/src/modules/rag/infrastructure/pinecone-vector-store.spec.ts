@@ -32,10 +32,10 @@ describe('PineconeVectorStore', () => {
     await store.upsert(recordsFor('a', 'A', 2));
     await store.upsert(recordsFor('b', 'B', 1));
 
-    expect(pinecone.indexes.get('multi-agents-rag')?.dimension).toBe(3);
+    expect(pinecone.indexes.get('octopus-rag')?.dimension).toBe(3);
     const creates = pinecone.requests.filter((request) => request.method === 'POST' && request.url.endsWith('/indexes'));
     expect(creates).toHaveLength(1);
-    expect(creates[0]!.body).toMatchObject({ name: 'multi-agents-rag', dimension: 3, metric: 'cosine' });
+    expect(creates[0]!.body).toMatchObject({ name: 'octopus-rag', dimension: 3, metric: 'cosine' });
     expect(pinecone.vectors.size).toBe(3);
   });
 
@@ -47,7 +47,7 @@ describe('PineconeVectorStore', () => {
 
   it('tolera 409 de outro processo que criou o índice antes', async () => {
     const { pinecone, store } = setup();
-    pinecone.indexes.set('multi-agents-rag', { dimension: 3, ready: true });
+    pinecone.indexes.set('octopus-rag', { dimension: 3, ready: true });
     await expect(store.upsert(recordsFor('a', 'A', 1))).resolves.toBeUndefined();
   });
 
@@ -67,7 +67,7 @@ describe('PineconeVectorStore', () => {
 
   it('recusa índice existente com dimensão diferente da do modelo, sem gravar', async () => {
     const { pinecone, store } = setup();
-    pinecone.indexes.set('multi-agents-rag', { dimension: 1536, ready: true });
+    pinecone.indexes.set('octopus-rag', { dimension: 1536, ready: true });
     await expect(store.upsert(recordsFor('a', 'A', 1))).rejects.toThrow(/dimensão 1536/);
     expect(pinecone.vectors.size).toBe(0);
   });
@@ -148,7 +148,7 @@ describe('PineconeVectorStore', () => {
     pinecone.vectors.clear();
 
     expect(await store.listSources()).toEqual([]);
-    expect(pinecone.indexes.has('multi-agents-rag')).toBe(true);
+    expect(pinecone.indexes.has('octopus-rag')).toBe(true);
   });
 
   it('4xx inesperado ou resposta fora do formato viram VectorStoreFailedError', async () => {

@@ -93,7 +93,7 @@ Configuração por variável de ambiente (só servidor; documentar em `.docs/ARC
 | --- | --- | --- |
 | `PINECONE_CONTROLLER_URL` | `http://localhost:5080` | endereço do Pinecone Local |
 | `PINECONE_API_KEY` | `pclocal` | valor fictício aceito pelo Pinecone Local; não é segredo real, mas segue a regra de nunca logar |
-| `PINECONE_INDEX_NAME` | `multi-agents-rag` | nome do índice único |
+| `PINECONE_INDEX_NAME` | `octopus-rag` | nome do índice único |
 | `RAG_EMBEDDING_MODEL` | `text-embedding-3-small` | modelo de embedding (dimensão 1536, métrica `cosine`); usa a `OPENAI_API_KEY` existente |
 
 ### 4.3 Contrato HTTP
@@ -182,7 +182,7 @@ Segue o contrato `AgentTool` (`id` só com letras, números, `_` e `-`; `inputSc
 - [ ] Given PDF só com imagem, PDF/docx com senha e arquivo corrompido, Then `422` com mensagem em pt-BR específica e nada gravado.
 - [ ] Given texto **colado** de exatamente `RAG_TEXT_MAX_CHARS` caracteres (inclusive só de caracteres de 4 bytes e só de quebras de linha), Then `201`, sem `413` do corpo; com +1 caractere, Then `400`; corpo acima de `RAG_TEXT_BODY_MAX_BYTES`, Then `413`; texto que gere mais de `RAG_MAX_CHUNKS_PER_SOURCE` trechos, Then `422` e nada gravado.
 - [ ] Given arquivo cujo texto extraído passa de `RAG_TEXT_MAX_CHARS` caracteres ou gera trechos demais, Then `422` e nada gravado.
-- [ ] Given a configuração sem nenhuma variável da §4.2, Then os defaults são `http://localhost:5080`, `pclocal`, `multi-agents-rag` e `text-embedding-3-small` (teste unitário do carregador de configuração); `apps/api/.env.example` lista as variáveis novas.
+- [ ] Given a configuração sem nenhuma variável da §4.2, Then os defaults são `http://localhost:5080`, `pclocal`, `octopus-rag` e `text-embedding-3-small` (teste unitário do carregador de configuração); `apps/api/.env.example` lista as variáveis novas.
 - [ ] Given `POST /rag/sources/text` sem `name`, Then o nome é "Texto colado em <data/hora>"; Given `POST /rag/sources/file` sem `name` com o arquivo `../../relatorio.pdf`, Then o nome é `relatorio.pdf`; `name` acima de `RAG_SOURCE_NAME_MAX_LENGTH`, Then `400`.
 - [ ] Given o provedor de embeddings que não responde em 30 s (relógio simulado), Then `502` e nada fica gravado.
 - [ ] Given a função de divisão, Then trechos ≤ `RAG_CHUNK_SIZE`, sobreposição conforme `RAG_CHUNK_OVERLAP`, sem trecho vazio, ordem preservada e resultado idêntico em duas chamadas com a mesma entrada.
