@@ -1,4 +1,4 @@
-# multi-agents
+# Octopus
 
 Monorepo para gerenciar agentes customizados, personalizados e privados — criar, executar, atualizar e verificar agentes em um só lugar.
 

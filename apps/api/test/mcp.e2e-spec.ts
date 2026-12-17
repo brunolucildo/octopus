@@ -33,7 +33,7 @@ type RpcBody = {
 
 class FailingAgentsRepository extends InMemoryAgentsRepository {
   async findAll(): Promise<Agent[]> {
-    throw new Error(`connection refused postgres://app:senha-do-banco@db/multi_agents ${SECRET_TEXT}`);
+    throw new Error(`connection refused postgres://app:senha-do-banco@db/octopus ${SECRET_TEXT}`);
   }
 }
 
@@ -134,7 +134,7 @@ describe('MCP (e2e)', () => {
       });
 
       expect(status).toBe(200);
-      expect(body.result?.serverInfo).toMatchObject({ name: 'multi-agents' });
+      expect(body.result?.serverInfo).toMatchObject({ name: 'octopus' });
     });
 
     it('R3: tools/list devolve exatamente as três tools, com descrição, schema e annotations', async () => {

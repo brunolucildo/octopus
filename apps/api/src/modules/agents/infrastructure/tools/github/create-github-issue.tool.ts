@@ -7,6 +7,7 @@ import { redactSecrets } from '../../../domain/run-failure.js';
 
 export const MAX_ISSUES_PER_RUN = 3;
 const TRACKED_RUNS_LIMIT = 500;
+const DEFAULT_LABEL = 'agent-implement';
 
 const inputSchema = z.strictObject({
   title: z
@@ -27,12 +28,25 @@ const inputSchema = z.strictObject({
 export type CreateGithubIssueInput = z.infer<typeof inputSchema>;
 export type CreateGithubIssueOutput = { number: number; url: string };
 
+function mergeLabels(labels: readonly string[]): string[] {
+  const merged: string[] = [];
+  const seen = new Set<string>();
+  for (const label of [DEFAULT_LABEL, ...labels]) {
+    const trimmed = label.trim();
+    const key = trimmed.toLowerCase();
+    if (trimmed === '' || seen.has(key)) continue;
+    seen.add(key);
+    merged.push(trimmed);
+  }
+  return merged;
+}
+
 /** Cria uma issue no repositório fixo, com rodapé de rastreio, no máximo 3 por run (spec 0015, R4/R5). */
 export class CreateGithubIssueTool implements AgentTool<CreateGithubIssueInput> {
   readonly id = 'create_github_issue';
   readonly description =
     'Cria uma issue no repositório do GitHub configurado no servidor (título, corpo e labels opcionais). ' +
-    `Cria no máximo ${MAX_ISSUES_PER_RUN} issues por execução. Devolve o número e a URL.`;
+    `Sempre aplica o label "${DEFAULT_LABEL}". Cria no máximo ${MAX_ISSUES_PER_RUN} issues por execução. Devolve o número e a URL.`;
   readonly sensitive = true;
   readonly inputSchema = inputSchema;
 
@@ -55,7 +69,7 @@ export class CreateGithubIssueTool implements AgentTool<CreateGithubIssueInput> 
     // Reserva a vaga antes da chamada e devolve se falhar: duas chamadas seguidas não passam do teto.
     this.remember(runId, used + 1);
     try {
-      return await this.gateway.createIssue({ title: redactSecrets(title), body: text, labels }, signal);
+      return await this.gateway.createIssue({ title: redactSecrets(title), body: text, labels: mergeLabels(labels) }, signal);
     } catch (error) {
       this.remember(runId, used);
       throw error;

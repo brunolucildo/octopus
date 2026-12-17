@@ -204,6 +204,6 @@ describe("MascotToggle", () => {
   it("guarda a preferência no localStorage", () => {
     render(<MascotToggle />);
     fireEvent.click(screen.getByRole("button", { name: "Esconder a Palmeirinha" }));
-    expect(window.localStorage.getItem("multi-agents:mascot")).toBe("hidden");
+    expect(window.localStorage.getItem("octopus:mascot")).toBe("hidden");
   });
 });

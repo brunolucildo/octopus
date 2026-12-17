@@ -21,7 +21,7 @@ export function configureApp(app: NestExpressApplication): void {
 export function configureDocs(app: NestExpressApplication): void {
   protectDocs(app);
   const config = new DocumentBuilder()
-    .setTitle('Multi-Agents API')
+    .setTitle('Octopus API')
     .setDescription('API para gerenciamento de agentes')
     .setVersion('1.0.0')
     .build();

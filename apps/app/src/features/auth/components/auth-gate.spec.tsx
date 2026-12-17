@@ -65,7 +65,7 @@ describe("AuthGate", () => {
     expect(screen.getByLabelText("Verificando sessão")).toBeInTheDocument();
     expect(await screen.findByRole("heading", { name: "Entrar" })).toBeInTheDocument();
     expect(screen.queryByText("Conteúdo protegido")).not.toBeInTheDocument();
-    expect(document.title).toBe("Entrar · Multi-Agents");
+    expect(document.title).toBe("Entrar · Octopus");
   });
 
   it("com sessão válida mostra o conteúdo e envia o cookie (credentials include)", async () => {

@@ -5,7 +5,7 @@ describe('loadRagConfig', () => {
     expect(loadRagConfig({})).toEqual({
       controllerUrl: 'http://localhost:5080',
       apiKey: 'pclocal',
-      indexName: 'multi-agents-rag',
+      indexName: 'octopus-rag',
       embeddingModel: 'text-embedding-3-small',
       dimension: 1536,
     });
@@ -14,7 +14,7 @@ describe('loadRagConfig', () => {
   it('trata valores vazios como ausentes e tira barra final da URL', () => {
     const config = loadRagConfig({ PINECONE_CONTROLLER_URL: 'http://pinecone:5080//', PINECONE_INDEX_NAME: '  ', RAG_EMBEDDING_MODEL: '' });
     expect(config.controllerUrl).toBe('http://pinecone:5080');
-    expect(config.indexName).toBe('multi-agents-rag');
+    expect(config.indexName).toBe('octopus-rag');
     expect(config.embeddingModel).toBe('text-embedding-3-small');
   });
 

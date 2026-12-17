@@ -1,5 +1,5 @@
 {
-  "name": "multi-agents",
+  "name": "octopus",
   "private": true,
   "workspaces": [
     "apps/*",

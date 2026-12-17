@@ -1,7 +1,7 @@
 import { parseGithubRepository } from './github-repository.js';
 
 describe('parseGithubRepository', () => {
-  it.each(['brunolucildo/multi-agents', 'a/b', 'Org.x_y/repo-1.2', '  a/b  '])('aceita %s', (value) => {
+  it.each(['brunolucildo/octopus', 'a/b', 'Org.x_y/repo-1.2', '  a/b  '])('aceita %s', (value) => {
     expect(parseGithubRepository(value)).toBe(value.trim());
   });
 

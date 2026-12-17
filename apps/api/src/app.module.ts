@@ -25,7 +25,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     DrizzleModule.forRootAsync({
       useFactory: () => ({
         drizzle,
-        connection: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/multi_agents',
+        connection: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/octopus',
         autoCloseConnection: true,
       }),
     }),

@@ -47,7 +47,7 @@ O pedido original é um fluxo multi-agentes e multiplataforma: um agente cria um
 
 Fatos verificados no código e no ambiente (2026-12-15):
 
-- `gh` autenticado com **duas contas** no `gh auth status` (`brunolucildo`, ativa e dona do repositório privado `brunolucildo/multi-agents`, e `BrunoSilvaAcovisa`). O `git` local usa `BrunoSilvaAcovisa`.
+- `gh` autenticado com **duas contas** no `gh auth status` (`brunolucildo`, ativa e dona do repositório privado `brunolucildo/octopus`, e `BrunoSilvaAcovisa`). O `git` local usa `BrunoSilvaAcovisa`.
 - O que volta ao modelo como resultado de tool é `serializeForStep(result)`: segredos redigidos e **cortado em 2 000 caracteres** (`STEP_TEXT_MAX_LENGTH`; `agent-loop.ts`, `step-text.ts`). Um diff de PR não cabe nisso.
 - Limites do run: 60 s de tempo ativo, 5 iterações, 5 tools por iteração, entrada de até 10 000 caracteres (`domain/run.ts`).
 - `NodeCommandExecutor` abre o processo com `stdio: ['ignore', …]` (sem `stdin`) e a `run_command` passa um ambiente mínimo (`PATH` e, no Windows, `SystemRoot`). O `gh` precisa achar a pasta de configuração (no Windows, `%APPDATA%`) para usar a autenticação.

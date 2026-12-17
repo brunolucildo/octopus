@@ -7,7 +7,7 @@
 services:
   pinecone:
     image: ghcr.io/pinecone-io/pinecone-local:latest
-    container_name: multi-agents-pinecone
+    container_name: octopus-pinecone
     environment:
       PORT: 5080
       # O Pinecone Local anuncia estes hosts para os índices; precisa ser o endereço visto pela API.
@@ -22,7 +22,7 @@ services:
   # (o L2 no Postgres guarda o durável), memória limitada e remoção das chaves com TTL menos usadas.
   redis:
     image: redis:7-alpine
-    container_name: multi-agents-redis
+    container_name: octopus-redis
     command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "volatile-lru"]
     ports:
       - "6379:6379"

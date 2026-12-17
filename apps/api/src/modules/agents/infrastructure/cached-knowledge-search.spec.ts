@@ -8,7 +8,7 @@ import { CachedKnowledgeSearch } from './cached-knowledge-search.js';
 const HITS: KnowledgeHit[] = [{ sourceName: 'Garantia', text: 'Doze meses.', score: 0.9 }];
 const signal = new AbortController().signal;
 
-function setup(scope = { embeddingModel: 'text-embedding-3-small', indexName: 'multi-agents-rag' }) {
+function setup(scope = { embeddingModel: 'text-embedding-3-small', indexName: 'octopus-rag' }) {
   const now = () => 1_000_000;
   const l1 = new InMemoryCacheLayer(now, false);
   const l2 = new InMemoryCacheLayer(now, true, true);
@@ -48,7 +48,7 @@ describe('CachedKnowledgeSearch', () => {
   it('modelo de embedding ou índice diferentes não compartilham entradas', async () => {
     const a = setup();
     await a.search.search('garantia', 3, signal);
-    const other = new CachedKnowledgeSearch(a.origin, a.cache, { embeddingModel: 'text-embedding-3-large', indexName: 'multi-agents-rag' });
+    const other = new CachedKnowledgeSearch(a.origin, a.cache, { embeddingModel: 'text-embedding-3-large', indexName: 'octopus-rag' });
     const otherIndex = new CachedKnowledgeSearch(a.origin, a.cache, { embeddingModel: 'text-embedding-3-small', indexName: 'outro' });
     await other.search('garantia', 3, signal);
     await otherIndex.search('garantia', 3, signal);

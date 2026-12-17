@@ -5,7 +5,7 @@ import { Public } from '../auth/interface/http/public.decorator.js';
 import { loadMcpConfig } from './domain/mcp-config.js';
 import { AgentsMcpTools } from './interface/mcp/agents-mcp.tools.js';
 
-export const MCP_SERVER_NAME = 'multi-agents';
+export const MCP_SERVER_NAME = 'octopus';
 export const MCP_SERVER_VERSION = '1.0.0';
 
 /**
@@ -34,9 +34,9 @@ export class AgentsMcpModule {
         McpModule.forRoot({
           name: MCP_SERVER_NAME,
           version: MCP_SERVER_VERSION,
-          title: 'Multi-Agents',
+          title: 'Octopus',
           instructions:
-            'Gerencia os agentes da plataforma multi-agents. Use list_agents para ver os agentes e seus ids, create_agent para criar e update_agent para alterar campos de um agente existente.',
+            'Gerencia os agentes da plataforma Octopus. Use list_agents para ver os agentes e seus ids, create_agent para criar e update_agent para alterar campos de um agente existente.',
           include: [AgentsMcpModule],
           decorators: [Public()],
         }),

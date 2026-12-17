@@ -1,6 +1,6 @@
 const MAX_NAME_LENGTH = 80;
 
-const MARKER = /<!-- multi-agents:run=([0-9a-f-]{36});agent=([0-9a-f-]{36});depth=(\d{1,3}) -->/;
+const MARKER = /<!-- (?:octopus|multi-agents):run=([0-9a-f-]{36});agent=([0-9a-f-]{36});depth=(\d{1,3}) -->/;
 
 export const MAX_ISSUE_CHAIN_DEPTH = 3;
 
@@ -28,7 +28,7 @@ export function buildTraceFooter({ agentName, agentId, runId, depth, kind }: Tra
     comment: `_Comentário automático — agente \`${name}\`, run \`${runId}\`._`,
     review: `_Revisão automática — agente \`${name}\`, run \`${runId}\`._`,
   }[kind];
-  return `${visible}\n<!-- multi-agents:run=${runId};agent=${agentId};depth=${depth} -->`;
+  return `${visible}\n<!-- octopus:run=${runId};agent=${agentId};depth=${depth} -->`;
 }
 
 /** Profundidade gravada no rodapé; texto sem marcador conta como 0. */

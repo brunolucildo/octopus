@@ -1,0 +1,33 @@
+﻿name: Agent Implement
+
+# Dispara quando uma issue recebe o label de implementação (ou já é aberta com ele).
+# Concorrência por issue: se houver outro disparo para a mesma issue, cancela o run anterior;
+# issues diferentes rodam em paralelo.
+
+on:
+  issues:
+    types: [opened, labeled]
+
+concurrency:
+  group: agent-implement-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  implement:
+    name: Implement issue
+    if: >-
+      (github.event.action == 'labeled' && github.event.label.name == 'agent-implement') ||
+      (github.event.action == 'opened' && contains(github.event.issue.labels.*.name, 'agent-implement'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Implementation placeholder
+        run: |
+          echo "Issue #${{ github.event.issue.number }} pronta para implementação (label agent-implement)."
+          echo "TODO: conectar aqui o executor de implementação (ex.: Cursor implementer / agente)."

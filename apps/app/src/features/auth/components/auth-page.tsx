@@ -53,7 +53,7 @@ export function AuthPage({ expired = false, onAuthenticated }: AuthPageProps) {
   const title = isRegister ? "Criar conta" : "Entrar";
 
   useEffect(() => {
-    document.title = `${title} · Multi-Agents`;
+    document.title = `${title} · Octopus`;
   }, [title]);
 
   function switchMode() {
@@ -97,7 +97,7 @@ export function AuthPage({ expired = false, onAuthenticated }: AuthPageProps) {
           <circle cx="16" cy="16" r="10" className="fill-none stroke-primary/50" strokeWidth="2" />
         </svg>
         <span translate="no" className="text-base font-semibold tracking-tight">
-          Multi-Agents
+          Octopus
         </span>
       </div>
 

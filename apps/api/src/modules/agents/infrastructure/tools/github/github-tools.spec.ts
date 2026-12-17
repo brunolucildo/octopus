@@ -54,7 +54,7 @@ describe('create_github_issue', () => {
     expect(tool.inputSchema.safeParse({ title: 't', repo: 'outro/repo' }).success).toBe(false);
   });
 
-  it('cria com rodapé de rastreio (profundidade + 1), segredo redigido e labels', async () => {
+  it('cria com rodapé de rastreio (profundidade + 1), segredo redigido e labels (inclui agent-implement por padrão)', async () => {
     const gateway = fakeGateway();
     const tool = new CreateGithubIssueTool(gateway);
 
@@ -62,10 +62,20 @@ describe('create_github_issue', () => {
 
     expect(result).toEqual({ number: 10, url: 'https://github.com/o/r/issues/10' });
     const sent = gateway.createIssue.mock.calls[0]?.[0];
-    expect(sent?.labels).toEqual(['bug']);
+    expect(sent?.labels).toEqual(['agent-implement', 'bug']);
     expect(sent?.body).not.toContain('sk-proj-abcdefghijklmnopqrstuvwx1234');
     expect(sent?.body).toContain('Criada pelo agente `Revisor`');
     expect(parseTraceDepth(sent?.body)).toBe(2);
+  });
+
+  it('não duplica o label agent-implement quando já informado', async () => {
+    const gateway = fakeGateway();
+    const tool = new CreateGithubIssueTool(gateway);
+
+    await tool.execute({ title: 'Bug', labels: ['agent-implement', 'Bug', 'bug'] }, context());
+
+    const sent = gateway.createIssue.mock.calls[0]?.[0];
+    expect(sent?.labels).toEqual(['agent-implement', 'Bug']);
   });
 
   it('a 4ª issue do mesmo run é recusada sem chamar o gateway; outro run tem a própria cota', async () => {
@@ -132,6 +142,29 @@ describe('get_github_pull_request', () => {
     }
     expect([...seen].sort()).toEqual(big.files.map((f) => f.path));
     await expect(tool.execute({ pullNumber: 3, page: current.page + 1 }, context())).rejects.toThrow(/não existe/);
+  });
+});
+
+describe('get_github_pull_request — paths', () => {
+  const files = ['a.ts', 'b.ts', 'c.ts'].map((path) => ({ path, status: 'modified', additions: 1, deletions: 0, patch: '@@ -1 +1 @@\n+x' }));
+  const tool = () => new GetGithubPullRequestTool(fakeGateway({ getPullRequest: vi.fn(async () => ({ ...pull, files })) }));
+
+  it('devolve só os arquivos pedidos, com o índice do PR inteiro', async () => {
+    const result = await tool().execute({ pullNumber: 3, paths: ['b.ts'] }, context());
+    expect(result.files.map((f) => f.path)).toEqual(['b.ts']);
+    expect(result.pullRequest?.index).toHaveLength(3);
+  });
+
+  it('recusa quando nenhum caminho existe no PR', async () => {
+    await expect(tool().execute({ pullNumber: 3, paths: ['x.ts'] }, context())).rejects.toThrow(/Nenhum dos caminhos/);
+  });
+
+  it('valida paths: não vazio, sem itens vazios e até 50', () => {
+    const { inputSchema } = tool();
+    expect(inputSchema.safeParse({ pullNumber: 3, paths: [] }).success).toBe(false);
+    expect(inputSchema.safeParse({ pullNumber: 3, paths: [''] }).success).toBe(false);
+    expect(inputSchema.safeParse({ pullNumber: 3, paths: Array.from({ length: 51 }, (_, i) => `f${i}`) }).success).toBe(false);
+    expect(inputSchema.safeParse({ pullNumber: 3, paths: ['a.ts'] }).success).toBe(true);
   });
 });
 

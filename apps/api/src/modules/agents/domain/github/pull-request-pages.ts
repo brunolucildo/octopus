@@ -5,6 +5,8 @@ export const PULL_REQUEST_PAGE_CHARS = 11_000;
 const PATCH_CHUNK_CHARS = 5_500;
 const BODY_CHARS = 1_500;
 const ENVELOPE_CHARS = 300;
+/** Orçamento do índice de arquivos da página 1; acima disso o índice é cortado e marcado. */
+const INDEX_CHARS = 3_500;
 
 export type PullRequestFileData = {
   path: string;
@@ -55,9 +57,26 @@ export type PullRequestPage = {
     changedFiles: number;
     additions: number;
     deletions: number;
+    /** Um item por arquivo alterado ("status +adições -remoções caminho"), para escolher o que ler com `paths`. */
+    index: string[];
+    indexTruncated?: boolean;
   };
+  /** Caminhos de `paths` que não estão no PR. */
+  unknownPaths?: string[];
   files: Piece[];
 };
+
+export type PaginateOptions = {
+  /** Só estes arquivos entram nas páginas; o resumo e o índice continuam descrevendo o PR inteiro. */
+  paths?: readonly string[];
+};
+
+const GENERATED_FILE = /(^|\/)(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml|[^/]+\.tsbuildinfo|[^/]+\.min\.(js|css)|[^/]+\.map)$|(^|\/)(dist|node_modules|\.turbo|\.next)\//;
+
+/** Lockfiles e artefatos gerados: o diff não ajuda a revisar e consome as páginas. */
+export function isGeneratedFile(path: string): boolean {
+  return GENERATED_FILE.test(path);
+}
 
 const escapedLength = (text: string): number => JSON.stringify(text).length - 2;
 
@@ -87,6 +106,9 @@ function chunkPatch(patch: string): string[] {
 function toPieces(files: readonly PullRequestFileData[]): Piece[] {
   return files.flatMap((file): Piece[] => {
     const base = { path: file.path, status: file.status, additions: file.additions, deletions: file.deletions };
+    if (isGeneratedFile(file.path)) {
+      return [{ ...base, patch: null, note: 'Arquivo gerado ou lockfile; diff omitido.' }];
+    }
     if (file.patch === null) {
       return [{ ...base, patch: null, note: 'Sem diff disponível (arquivo binário ou grande demais).' }];
     }
@@ -99,7 +121,20 @@ function toPieces(files: readonly PullRequestFileData[]): Piece[] {
   });
 }
 
+function buildIndex(files: readonly PullRequestFileData[]): { index: string[]; truncated: boolean } {
+  const index: string[] = [];
+  let size = 0;
+  for (const file of files) {
+    const entry = `${file.status} +${file.additions} -${file.deletions} ${file.path}`;
+    size += escapedLength(entry) + 3;
+    if (size > INDEX_CHARS) return { index, truncated: true };
+    index.push(entry);
+  }
+  return { index, truncated: false };
+}
+
 function summarize(pr: PullRequestData): NonNullable<PullRequestPage['pullRequest']> {
+  const { index, truncated } = buildIndex(pr.files);
   return {
     number: pr.number,
     title: pr.title,
@@ -113,13 +148,18 @@ function summarize(pr: PullRequestData): NonNullable<PullRequestPage['pullReques
     changedFiles: pr.files.length,
     additions: pr.files.reduce((sum, file) => sum + file.additions, 0),
     deletions: pr.files.reduce((sum, file) => sum + file.deletions, 0),
+    index,
+    ...(truncated ? { indexTruncated: true } : {}),
   };
 }
 
 /** Distribui o diff em páginas de tamanho limitado; a primeira leva também os dados do PR. */
-export function paginatePullRequest(pr: PullRequestData): PullRequestPage[] {
+export function paginatePullRequest(pr: PullRequestData, options: PaginateOptions = {}): PullRequestPage[] {
   const summary = summarize(pr);
-  const pieces = toPieces(pr.files);
+  const wanted = options.paths === undefined ? null : new Set(options.paths);
+  const known = new Set(pr.files.map((file) => file.path));
+  const unknownPaths = [...(wanted ?? [])].filter((path) => !known.has(path));
+  const pieces = toPieces(wanted === null ? pr.files : pr.files.filter((file) => wanted.has(file.path)));
   const pages: Piece[][] = [[]];
   let used = JSON.stringify(summary).length + ENVELOPE_CHARS;
 
@@ -141,6 +181,7 @@ export function paginatePullRequest(pr: PullRequestData): PullRequestPage[] {
     pages: pages.length,
     hasMore: index + 1 < pages.length,
     ...(index === 0 ? { pullRequest: summary } : {}),
+    ...(unknownPaths.length > 0 ? { unknownPaths } : {}),
     files,
   }));
 }

@@ -26,7 +26,7 @@
 ## 2.1 Navegação
 
 - Cabeçalho comum (`AppHeader`) com a marca, o menu principal (`<nav aria-label="Principal">`: Agentes e RAG; página atual marcada com `aria-current="page"`, sublinhado e fundo, nunca só por cor) e as ações da página à direita. No mobile o menu quebra para a linha de baixo.
-- Ao navegar, o foco vai para o `<main id="conteudo">` e o título do documento muda (`Base de conhecimento · Multi-Agents`).
+- Ao navegar, o foco vai para o `<main id="conteudo">` e o título do documento muda (`Base de conhecimento · Octopus`).
 - `/rag`: aviso de dados em memória, "Colar texto" e "Enviar arquivos" lado a lado em telas largas, lista de fontes (estados carregando, vazio, erro com dica do Docker no 503), remoção com confirmação e "Testar a busca".
 
 ## 3. Regras mínimas
