@@ -2,7 +2,7 @@
 
 > **Status:** placeholder. O conceito de "agente" deste produto é diferente do "expert" do projeto anterior que originou este template de docs.
 
-Este documento deve descrever o modelo de agente do **multi-agents** quando ele for definido:
+Este documento deve descrever o modelo de agente do **Octopus** quando ele for definido:
 
 - o que é um agente neste produto (campos, configuração, instruções, ferramentas);
 - como um agente é criado, versionado e atualizado;

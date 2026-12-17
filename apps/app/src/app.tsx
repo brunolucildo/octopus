@@ -15,7 +15,7 @@ export function App() {
   const firstRender = useRef(true);
 
   useEffect(() => {
-    document.title = `${TITLES[pathname] ?? "Página não encontrada"} · Multi-Agents`;
+    document.title = `${TITLES[pathname] ?? "Página não encontrada"} · Octopus`;
     if (firstRender.current) {
       firstRender.current = false;
       return;

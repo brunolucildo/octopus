@@ -27,7 +27,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
             />
           </svg>
           <span translate="no" className="text-base font-semibold tracking-tight">
-            Multi-Agents
+            Octopus
           </span>
         </div>
 

@@ -34,9 +34,9 @@ export class AgentsMcpModule {
         McpModule.forRoot({
           name: MCP_SERVER_NAME,
           version: MCP_SERVER_VERSION,
-          title: 'Multi-Agents',
+          title: 'Octopus',
           instructions:
-            'Gerencia os agentes da plataforma multi-agents. Use list_agents para ver os agentes e seus ids, create_agent para criar e update_agent para alterar campos de um agente existente.',
+            'Gerencia os agentes da plataforma Octopus. Use list_agents para ver os agentes e seus ids, create_agent para criar e update_agent para alterar campos de um agente existente.',
           include: [AgentsMcpModule],
           decorators: [Public()],
         }),

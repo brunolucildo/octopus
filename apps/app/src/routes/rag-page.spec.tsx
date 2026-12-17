@@ -162,7 +162,7 @@ describe("navegação", () => {
     expect(within(navAfter).getByRole("link", { name: "Agentes" })).not.toHaveAttribute(
       "aria-current",
     );
-    expect(document.title).toBe("Base de conhecimento · Multi-Agents");
+    expect(document.title).toBe("Base de conhecimento · Octopus");
   });
 
   it("abre direto em /rag e mostra 'página não encontrada' para caminhos desconhecidos", () => {

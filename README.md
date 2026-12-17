@@ -1,4 +1,6 @@
-# multi-agents
+# Octopus
+
+> Antes chamado "Multi-Agentes". O repositório e os identificadores técnicos (pacote, banco, índice do Pinecone, servidor MCP) continuam `multi-agents` para não quebrar integrações e dados existentes.
 
 Monorepo para gerenciar agentes customizados, personalizados e privados — criar, executar, atualizar e verificar agentes em um só lugar.
 

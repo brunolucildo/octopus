@@ -4,7 +4,7 @@
 
 ## Objetivo
 
-Tokens e componentes compartilhados para a UI do `multi-agents`, com consistência e acessibilidade. Direção visual em `DESIGN.md`.
+Tokens e componentes compartilhados para a UI do Octopus, com consistência e acessibilidade. Direção visual em `DESIGN.md`.
 
 ## Base técnica
 

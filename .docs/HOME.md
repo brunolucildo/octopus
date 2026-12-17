@@ -5,7 +5,7 @@
 
 ## 1. O que é
 
-**multi-agents** é uma plataforma privada para gerenciar agentes customizados/personalizados. O objetivo é centralizar o ciclo de vida dos agentes: **criar, executar, atualizar e verificar**.
+**Octopus** (antes "Multi-Agentes"; o repositório continua `multi-agents`) é uma plataforma privada para gerenciar agentes customizados/personalizados. O objetivo é centralizar o ciclo de vida dos agentes: **criar, executar, atualizar e verificar**.
 
 ## 2. Estado atual
 

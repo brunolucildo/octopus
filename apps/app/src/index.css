@@ -4,7 +4,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Tokens do Multi-Agents (dark-first técnico).
+ * Tokens do Octopus (dark-first técnico).
  * Base azul-ardósia, um único acento (teal-sinal) e dados literais em mono.
  * Fonte de verdade das decisões: .docs/DESIGN_SYSTEM.md.
  */
