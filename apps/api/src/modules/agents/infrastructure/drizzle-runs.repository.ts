@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectDrizzle } from '@nestjs/drizzle';
-import { and, asc, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import type { StoredApproval } from '../../../db/schema.js';
 import type { Database } from '../../../db/database.js';
 import {
@@ -9,6 +9,7 @@ import {
   type AgentRunRow,
   type AgentRunStepRow,
 } from '../../../db/schema.js';
+import type { LatestRun, LatestRunsReader } from '../application/ports/latest-runs-reader.js';
 import type { RunsRepository } from '../application/ports/runs.repository.js';
 import type { NewRun, Run, RunStep, RunSummary } from '../domain/run.js';
 
@@ -93,7 +94,7 @@ function toStep(row: AgentRunStepRow): RunStep {
 }
 
 @Injectable()
-export class DrizzleRunsRepository implements RunsRepository {
+export class DrizzleRunsRepository implements RunsRepository, LatestRunsReader {
   constructor(
     @InjectDrizzle()
     private readonly db: Database,
@@ -186,5 +187,33 @@ export class DrizzleRunsRepository implements RunsRepository {
       .where(eq(agentRunSteps.runId, row.id))
       .orderBy(asc(agentRunSteps.iteration));
     return { ...toSummary(row), steps: steps.map(toStep) };
+  }
+
+  async findLatestPerAgent(): Promise<LatestRun[]> {
+    // DISTINCT ON usa o índice (agent_id, started_at desc): uma linha por agente, a mais recente.
+    const rows = await this.db
+      .selectDistinctOn([agentRuns.agentId])
+      .from(agentRuns)
+      .orderBy(agentRuns.agentId, desc(agentRuns.startedAt), desc(agentRuns.id));
+    if (rows.length === 0) return [];
+
+    const steps = await this.db
+      .selectDistinctOn([agentRunSteps.runId], {
+        runId: agentRunSteps.runId,
+        thought: agentRunSteps.thought,
+        decision: agentRunSteps.decision,
+        toolCalls: agentRunSteps.toolCalls,
+      })
+      .from(agentRunSteps)
+      .where(
+        inArray(
+          agentRunSteps.runId,
+          rows.map((row) => row.id),
+        ),
+      )
+      .orderBy(agentRunSteps.runId, desc(agentRunSteps.iteration));
+    const byRun = new Map(steps.map(({ runId, ...step }) => [runId, step]));
+
+    return rows.map((row) => ({ run: toSummary(row), lastStep: byRun.get(row.id) ?? null }));
   }
 }

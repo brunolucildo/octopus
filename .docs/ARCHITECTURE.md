@@ -26,6 +26,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | Chaves de API       | Módulo `auth` (spec 0017, ADR 0019): tabela `api_keys` por conta, `POST/GET/DELETE /auth/api-keys` com sessão; segredo exibido só na criação, hash sha256 persistido, limite de 10 ativas por conta; usadas somente como Bearer em `/mcp`; ver §2.2.9 |
 | Servidor MCP        | Módulo `mcp` (spec 0016, ADR 0018; autenticado na spec 0017, ADR 0019): `POST /mcp` (Streamable HTTP, sem estado) com as tools `list_agents`, `create_agent` e `update_agent` sobre os mesmos casos de uso da API REST; **opt-in** por `MCP_ENABLED` (padrão desligado) e **autenticado por chave de API Bearer** quando ligado; ver §2.2.8 |
 | Chat (spec 0019, ADR 0020) | Módulo `chat` em camadas: `POST /chat` escolhe o agente pelo **Jev** (`Choice` da TypeSafe, por `fetch`) entre os ativos, manuais e sem aprovação, roda um run `manual` comum com o adaptador **AI SDK** do `ReasoningModel` e responde por **SSE** (`route` → `delta`* → `done`/`error`) depois dos guardrails de saída; ver §2.2.10 |
+| Visualização 3D (spec 0018, ADR 0022) | `RunExecutor` publica o ciclo do run (`run.started`/`step`/`awaiting_approval`/`completed`/`failed`) no `RunTelemetryHub` em memória; `GET /agents/visualization-state` (estado base) e WebSocket autenticado `/agents/telemetry` (`@nestjs/platform-ws`); no app, `/visualization` com Three.js; ver §2.2.11 |
 | Guardrails e limites | Verificação de entrada e saída dos runs, teto de tokens, concorrência e tempo (spec 0014, ADR 0014 a 0016); ver §2.2.6 |
 | Observabilidade     | Não configurada (há dependência `@nestjs/observe` no scaffold, sem setup de produto)         |
 | CI/CD               | `.github/workflows/ci.yml`: lint, tipos, build e testes (API, e2e e app) em push e PR; evals ao vivo em agendamento semanal e `workflow_dispatch` (nunca em PR) |
@@ -193,6 +194,14 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 - **Trigger `github`:** `{ event: 'issue_opened' | 'pull_request_opened' }`; dispara o agente pelo webhook assinado (§2.2.7); exclusivo, como os demais triggers.
 - Mensagens de erro de tool vão ao modelo: nunca incluir segredo. Testes injetam `fetch` falso (sem rede).
 
+### 2.2.11 Visualização 3D e telemetria dos runs (spec 0018, ADR 0022)
+
+- **Eventos:** o `RunExecutor` publica no port `RUN_TELEMETRY` (`RunTelemetryHub`, em memória, por instância): `run.started` (`origin`, `resumed`), `run.step` a cada decisão do modelo (`iteration`, `decision`, `reasoning` = `thought` gravado, já redigido e cortado, ou resumo da decisão; `toolIds`), `run.awaiting_approval` (`iteration`, `toolIds`), `run.completed`/`run.failed` (`durationMs`, `iterations`, `stopReason`; inclui encadeado barrado/ignorado e órfão interrompido). Envelope `{ agentId, type, occurredAt, runId, payload }`. Nunca entrada, saída, erro ou entrada de tool. Publicar nunca lança nem muda o run; todas as origens passam pelo executor.
+- **Estado base:** `GET /agents/visualization-state` → `{ agents: [{ id, name, description, status, model, trigger, allowedTools, state, liveRunId, lastRun: { runId, status, startedAt, durationMs, stopReason, origin } | null, lastReasoning | null }] }`. `state`: run vivo → `running`; agente inativo → `inactive`; sem run → `idle`; senão o status do último run. Último run por agente numa consulta (`DISTINCT ON`, port `LATEST_RUNS_READER`). O controller fica registrado antes do `AgentsController` para a rota não cair em `/agents/:id`.
+- **WebSocket:** `ws://<api>/agents/telemetry` (gateway `TelemetryGateway`, `WsAdapter` ligado em `configureApp`), só servidor → cliente. Confere `Origin` (lista do `CORS_ORIGINS` ou mesmo host) e a sessão do cookie na conexão: sem sessão fecha `4401`, origem estranha `4403`; reconfere a sessão a cada 60 s; cliente que não lê (> 1 MB na fila) é derrubado. Cada conexão recebe os eventos de todos os agentes.
+- **App:** `features/visualization/` (schemas, `reducer.ts` puro, `telemetry-socket.ts` com backoff 1 s → 30 s e parada em `4401`, `hooks.ts` que recarrega o estado base a cada reconexão e reaplica os eventos recebidos durante a carga), `scene-controller.ts` (Three.js imperativo, cores dos tokens CSS) num chunk sob demanda. Sem WebGL, lista em texto.
+- **Limites conhecidos:** hub em memória (várias instâncias da API não compartilham eventos; reiniciar perde o "ao vivo" até o próximo evento); cadastro novo só aparece ao recarregar (R19).
+
 ## 3. Stack
 
 ### 3.1 Instalada / presente no repo
@@ -200,9 +209,10 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 - **Monorepo:** Turborepo ^2.11, Bun 1.4.4 (workspaces)
 - **Linguagem:** TypeScript (strict)
 - **API:** NestJS ^12 (`@nestjs/common/core/platform-express`), ESM (`"type": "module"`)
+- **Tempo real (API):** `@nestjs/websockets` + `@nestjs/platform-ws` ^12 (`ws` ^8), só para a telemetria dos runs (ADR 0022)
 - **Cache (API):** `ioredis` ^6 (L1 Redis, ADR 0011) e o Postgres já existente (L2)
 - **Testes (API):** Vitest ^4, Supertest, `@nestjs/testing`
-- **Web:** React ^19, Vite ^8, TypeScript, Tailwind CSS ^4, shadcn/ui (`radix-ui`), TanStack Query ^5, Zod ^4, Sonner, IBM Plex (`@fontsource`); sem roteador (página única) — ver ADR 0002
+- **Web:** React ^19, Vite ^8, TypeScript, Tailwind CSS ^4, shadcn/ui (`radix-ui`), TanStack Query ^5, Zod ^4, Sonner, IBM Plex e Sora (`@fontsource`), `three` ^0.187 só na cena `/visualization` (chunk sob demanda, ADR 0022); sem roteador (página única) — ver ADR 0002
 - **Testes (Web):** Vitest ^5, Testing Library, jsdom
 - **Lint/format:** OXLint + OXFmt (raiz); `apps/api` ainda traz Prettier no scaffold (avaliar unificação)
 - **Hooks:** lefthook + lint-staged
@@ -260,7 +270,7 @@ apps/app/src/
   components/ui/           # componentes shadcn/ui (código do projeto)
   features/<dominio>/      # types, api, hooks, form e components da feature
   lib/                     # api-client, config, format, utils
-  routes/                  # composição de páginas (agents-page, chat-page, rag-page, account-page, not-found-page)
+  routes/                  # composição de páginas (agents-page, chat-page, rag-page, visualization-page, account-page, not-found-page)
   app.tsx                  # escolhe a página pelo caminho (ADR 0009)
   main.tsx
 ```
@@ -270,6 +280,7 @@ apps/app/src/
 - `features/rag/`: base de conhecimento (spec 0011). `types.ts` (schemas Zod, limites e validação de arquivo no cliente), `api.ts` (JSON e multipart), `hooks.ts` e `components/` (`text-source-form`, `file-sources-uploader` com envio **um por vez** e status por arquivo, `sources-list`, `delete-source-dialog`, `search-panel`). `lib/router.tsx` é o roteador mínimo e `components/app-header.tsx` o cabeçalho com o menu (ADR 0009).
 - `features/mascot/`: Palmeirinha (spec 0006). `behavior.ts` (máquina de estados pura), `events.ts` (barramento de eventos nomeados que os hooks de agentes e runs emitem), `preference.ts` (mostrar/esconder em `localStorage`, `useSyncExternalStore`) e `components/`. Só `apps/app`; sem API nem dependência nova. Persistência apenas da preferência de ocultar (`octopus:mascot`); posição do mouse não é guardada nem enviada a lugar nenhum.
 - `features/chat/`: chat (spec 0019). `sse.ts` (leitor de `text/event-stream` por partes), `api.ts` (eventos validados com Zod; `sendChatMessage` sobre `apiStream` de `lib/api-client.ts`) e `use-chat.ts` (conversa só na aba; recusa antes do stream vira erro no formulário e mantém o texto). `routes/chat-page.tsx` usa o `AppHeader` comum (spec 0020), conversa rolável (`role="log"`), status em `aria-live`, Markdown seguro, Enter envia e Shift+Enter quebra linha.
+- `features/visualization/`: visualização 3D (spec 0018, §2.2.11). `routes/visualization-page.tsx` mantém o `AppHeader` (item "3D", nome acessível "Visualização 3D") e ocupa o resto da janela; rótulos dos agentes são botões HTML sobre o canvas; painel `Sheet` somente leitura com "Abrir detalhes do agente" → `/?agentId=<id>`, que a tela de Agentes abre e tira da URL (aviso se o agente não existe).
 - TanStack Query para dados remotos (cache, loading/erro, mutations). O chat é exceção: o stream SSE não é cache, vive no estado da página.
 - Componentes reutilizáveis em `packages/ui` quando houver repetição real (hoje ficam em `apps/app/src/components/ui`).
 
@@ -298,6 +309,7 @@ apps/app/src/
 | Servidor MCP | `@nestjs/mcp`, `POST /mcp` Streamable HTTP sem estado, opt-in (`MCP_ENABLED`) | `.adrs/0018-*` |
 | Chaves de API e auth do MCP | Chaves por conta, hash-only, `Bearer` só em `/mcp`, `/conta` para gerenciar | `.adrs/0019-*` |
 | Chat | Jev (`Choice`) por `fetch`, adaptador AI SDK do `ReasoningModel` só no chat, SSE após os guardrails de saída, uma vaga por mensagem | `.adrs/0020-*` |
+| Telemetria e cena 3D | Eventos do `RunExecutor` num hub em memória, WebSocket `ws` oficial do Nest autenticado pela sessão, Three.js imperativo sob demanda | `.adrs/0022-*` |
 
 ## 6. Dúvidas e lacunas conhecidas
 

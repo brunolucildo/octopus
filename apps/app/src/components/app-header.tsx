@@ -8,6 +8,8 @@ export const NAV_ITEMS = [
   { to: "/agents", label: "Agentes" },
   { to: "/chat", label: "Chat" },
   { to: "/rag", label: "RAG" },
+  // Nome acessível completo; o texto curto cabe na linha de 375 px e está contido no nome (WCAG 2.5.3).
+  { to: "/visualization", label: "3D", ariaLabel: "Visualização 3D" },
   { to: "/conta", label: "Conta" },
 ] as const;
 
@@ -32,6 +34,7 @@ export function AppHeader() {
                 <Link
                   to={item.to}
                   aria-current={pathname === item.to ? "page" : undefined}
+                  aria-label={"ariaLabel" in item ? item.ariaLabel : undefined}
                   className={cn(
                     "inline-flex min-h-9 items-center rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
                     "aria-[current=page]:bg-secondary aria-[current=page]:text-foreground aria-[current=page]:underline aria-[current=page]:decoration-primary aria-[current=page]:decoration-2 aria-[current=page]:underline-offset-8",

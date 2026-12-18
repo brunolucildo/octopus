@@ -1,5 +1,6 @@
 import { StandardSchemaValidationPipe } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { WsAdapter } from '@nestjs/platform-ws';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { protectDocs } from './modules/auth/interface/http/docs-auth.middleware.js';
 import { captureGithubWebhookBody, GITHUB_WEBHOOK_PATH } from './modules/agents/interface/http/github-webhook-raw-body.js';
@@ -15,6 +16,8 @@ export function configureApp(app: NestExpressApplication): void {
   // O webhook do GitHub precisa do corpo bruto para conferir a assinatura: vem antes do parser JSON.
   app.use(GITHUB_WEBHOOK_PATH, captureGithubWebhookBody);
   app.useBodyParser('json', { limit: RAG_TEXT_BODY_MAX_BYTES });
+  // WebSocket da telemetria dos runs (spec 0018) na mesma porta do HTTP, com `ws` (ADR 0022).
+  app.useWebSocketAdapter(new WsAdapter(app));
 }
 
 /** Swagger em `/docs`, atrás da mesma sessão das demais rotas (spec 0014, R4). */

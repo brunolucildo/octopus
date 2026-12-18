@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { CacheModule } from '../cache/cache.module.js';
 import { TWO_LAYER_CACHE, type TwoLayerCache } from '../cache/application/ports/two-layer-cache.js';
 import { KNOWLEDGE_CACHE_SCOPE, type KnowledgeCacheScope } from '../rag/application/ports/knowledge-cache-scope.js';
+import { AuthModule } from '../auth/auth.module.js';
 import { RagModule } from '../rag/rag.module.js';
 import {
   KNOWLEDGE_SEARCH,
@@ -40,6 +41,12 @@ import {
 } from './application/ports/reasoning-model.js';
 import { MEMORIES_REPOSITORY } from './application/ports/memories.repository.js';
 import { RUNS_REPOSITORY } from './application/ports/runs.repository.js';
+import { LATEST_RUNS_READER } from './application/ports/latest-runs-reader.js';
+import { RUN_TELEMETRY } from './application/ports/run-telemetry.js';
+import { RunTelemetryHub } from './application/run-telemetry-hub.js';
+import { GetVisualizationStateUseCase } from './application/use-cases/get-visualization-state.use-case.js';
+import { AgentsVisualizationController } from './interface/http/agents-visualization.controller.js';
+import { TelemetryGateway } from './interface/ws/telemetry.gateway.js';
 import { TOOL_ACCESS_POLICY } from './application/ports/tool-access-policy.js';
 import { TOOL_REGISTRY } from './application/ports/tool-registry.js';
 import { GetAgentRunUseCase } from './application/use-cases/get-agent-run.use-case.js';
@@ -66,8 +73,9 @@ import { AgentRunsController } from './interface/http/agent-runs.controller.js';
 import { ToolsController } from './interface/http/tools.controller.js';
 
 @Module({
-  imports: [RagModule, CacheModule],
-  controllers: [AgentsController, AgentRunsController, AgentMemoriesController, ToolsController, GithubWebhookController],
+  imports: [RagModule, CacheModule, AuthModule],
+  // `AgentsVisualizationController` vem antes: `/agents/visualization-state` não pode cair em `/agents/:id`.
+  controllers: [AgentsVisualizationController, AgentsController, AgentRunsController, AgentMemoriesController, ToolsController, GithubWebhookController],
   providers: [
     {
       provide: AGENTS_REPOSITORY,
@@ -81,6 +89,13 @@ import { ToolsController } from './interface/http/tools.controller.js';
       provide: RUNS_REPOSITORY,
       useClass: DrizzleRunsRepository,
     },
+    // O mesmo repositório lê o último run de cada agente (spec 0018).
+    { provide: LATEST_RUNS_READER, useExisting: RUNS_REPOSITORY },
+    // Telemetria dos runs para a visualização 3D (spec 0018): em memória, entregue pelo WebSocket.
+    RunTelemetryHub,
+    { provide: RUN_TELEMETRY, useExisting: RunTelemetryHub },
+    GetVisualizationStateUseCase,
+    TelemetryGateway,
     // O modelo real fica atrás do cache (spec 0012): quem injeta REASONING_MODEL recebe o decorator.
     {
       provide: REASONING_MODEL_ORIGIN,

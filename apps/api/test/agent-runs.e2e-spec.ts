@@ -15,6 +15,7 @@ import { finalAnswerModel, scriptedModel, type FakeRun } from './support/fake-re
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
 import { InMemoryMemoriesRepository } from './support/in-memory-memories.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 describe('Agent runs (e2e)', () => {
   let app: INestApplication<App>;
@@ -45,6 +46,8 @@ describe('Agent runs (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
   });

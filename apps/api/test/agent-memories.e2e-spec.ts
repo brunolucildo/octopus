@@ -13,6 +13,7 @@ import { scriptedModel } from './support/fake-reasoning-model.js';
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
 import { InMemoryMemoriesRepository } from './support/in-memory-memories.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 const UNKNOWN_ID = '00000000-0000-4000-8000-0000000000ff';
 
@@ -43,6 +44,8 @@ describe('Memória dos agentes (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
   }

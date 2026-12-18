@@ -77,6 +77,7 @@ import { ApiKeysController } from './interface/http/api-keys.controller.js';
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: RateLimitedFilter },
   ],
-  exports: [SESSION_AUTHENTICATOR],
+  // O WebSocket da visualização (spec 0018) autentica a conexão com a mesma sessão e confere a mesma lista de origens.
+  exports: [SESSION_AUTHENTICATOR, ALLOWED_ORIGINS],
 })
 export class AuthModule {}
