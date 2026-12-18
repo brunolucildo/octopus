@@ -202,6 +202,17 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 - **App:** `features/visualization/` (schemas, `reducer.ts` puro, `telemetry-socket.ts` com backoff 1 s → 30 s e parada em `4401`, `hooks.ts` que recarrega o estado base a cada reconexão e reaplica os eventos recebidos durante a carga), `scene-controller.ts` (Three.js imperativo, cores dos tokens CSS) num chunk sob demanda. Sem WebGL, lista em texto.
 - **Limites conhecidos:** hub em memória (várias instâncias da API não compartilham eventos; reiniciar perde o "ao vivo" até o próximo evento); cadastro novo só aparece ao recarregar (R19).
 
+### 2.2.12 Agente pessoal (spec 0022, ADR 0023)
+
+- **O que é:** módulo `apps/api/src/modules/personal-ai` (camadas `domain`/`application`/`infrastructure`/`interface`) com **um agente fixo em código** (`domain/personal-agent.ts`); não é registro de `agents`, não aparece em `/agents` nem em `agent_runs`. Roda no `AgentLoop`/`RunSession` do módulo de agentes (exportados), com guardrails, adaptador AI SDK e `RunLimiter` (`manual`, uma vaga por usuário).
+- **Endpoints (todos privados):** `POST /personal-ai/chat` (SSE `meta` → `delta`* → `approval_required`* → `done`, ou `error`), `POST /personal-ai/chat/audio` (multipart `file` + `conversationId?`; JSON `{ conversationId, messageId, status, userTranscript, text, audio: { mimeType, base64 } | null, warning?, approval?, approvals }`), `POST /personal-ai/approvals/:id/approve|reject` (retoma no formato do turno de origem), `GET|DELETE /personal-ai/conversations[/:id]`, `GET|POST /personal-ai/consent`, `GET|DELETE /personal-ai/memories`, `PATCH|DELETE /personal-ai/memories/:id`, `GET|DELETE /personal-ai/knowledge`, `DELETE /personal-ai/knowledge/:id`, `POST /personal-ai/knowledge/reindex`. Códigos: `400` corpo/ID inválido, `403` sem consentimento, `404` recurso de outro usuário, `409` aprovação já decidida/expirada, `413`/`415`/`422` áudio, `422` guardrail, `429` + `Retry-After`, `502` provedor de voz, `503` sem `OPENAI_API_KEY`/Pinecone, `504` orçamento do áudio.
+- **Banco do agente:** schema `personal_ai` + role `personal_ai_agent` (migration sem `LOGIN`; senha pelo script `apps/api/scripts/provision-personal-ai-role.ts` em dev e `ALTER ROLE` na infra em produção). Pool próprio com `PERSONAL_AI_DATABASE_URL`; sem ela `db_query`/`db_execute` ficam desligadas e o chat segue. Classificador por parser (`libpg-query`), `db_query` em `READ ONLY`, timeouts de 10 s/3 s, 200 linhas/64 KiB, cota de 50 tabelas, toda instrução em `personal_ai_audit`. Operações destrutivas pedem aprovação (`pai_approvals`, 10 min): o stream fecha e a decisão retoma o turno.
+- **Aprendizado:** `pai_memories` (fatos/preferências/padrões, extraídos em segundo plano, deduplicados) e `pai_chunks` no Postgres; vetores no Pinecone namespace `personal-ai` com filtro `userId` (port `PersonalVectorStore`; reindexável). Até 8 memórias injetadas por turno.
+- **Web e voz:** `web_fetch` próprio (`SafeFetcher`, anti-SSRF) e `web_search` (Tavily) do catálogo; STT/TTS pela OpenAI atrás de ports (áudio nunca persistido).
+- **Variáveis:** `PERSONAL_AI_DATABASE_URL`, `PERSONAL_AI_MODEL` (padrão `OPENAI_TOOL_MODEL`/`gpt-4.1-mini`), `PERSONAL_AI_EXTRACTOR_MODEL`, `PERSONAL_AI_STT_MODEL` (`gpt-4o-mini-transcribe`), `PERSONAL_AI_TTS_MODEL` (`gpt-4o-mini-tts`), `PERSONAL_AI_TTS_VOICE` (`alloy`), `PERSONAL_AI_AUDIO_TURN_TIMEOUT_MS` (`100000`), `PERSONAL_AI_MAX_TABLES` (`50`), `PERSONAL_AI_MEMORY_INJECT_MAX` (`8`), `PERSONAL_AI_READABLE_TABLES` (vazia). Valor inválido impede a API de subir.
+- **App:** rota `/personal-ai` (sob `AuthGate`), `features/personal-ai` (cliente SSE/JSON, `use-recorder` com `MediaRecorder`, hook de conversa, painel Memória, cartão de aprovação, aviso de privacidade).
+- **Limites conhecidos:** vaga por usuário e orçamento de áudio em memória por instância; aprovações persistidas; áudio sem streaming; Pinecone Local perde vetores ao reiniciar (use `reindex`).
+
 ## 3. Stack
 
 ### 3.1 Instalada / presente no repo
@@ -309,6 +320,7 @@ apps/app/src/
 | Servidor MCP | `@nestjs/mcp`, `POST /mcp` Streamable HTTP sem estado, opt-in (`MCP_ENABLED`) | `.adrs/0018-*` |
 | Chaves de API e auth do MCP | Chaves por conta, hash-only, `Bearer` só em `/mcp`, `/conta` para gerenciar | `.adrs/0019-*` |
 | Chat | Jev (`Choice`) por `fetch`, adaptador AI SDK do `ReasoningModel` só no chat, SSE após os guardrails de saída, uma vaga por mensagem | `.adrs/0020-*` |
+| Agente pessoal | Agente fixo em código sobre o `AgentLoop`, banco isolado por schema + role próprio, aprovação destrutiva por retomada, voz por STT/TTS atrás de ports, Pinecone reconstruível | `.adrs/0023-*` |
 | Telemetria e cena 3D | Eventos do `RunExecutor` num hub em memória, WebSocket `ws` oficial do Nest autenticado pela sessão, Three.js imperativo sob demanda | `.adrs/0022-*` |
 
 ## 6. Dúvidas e lacunas conhecidas

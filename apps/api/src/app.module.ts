@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module.js';
 import { CacheModule } from './modules/cache/cache.module.js';
 import { ChatModule } from './modules/chat/chat.module.js';
 import { AgentsMcpModule } from './modules/mcp/agents-mcp.module.js';
+import { PersonalAiModule } from './modules/personal-ai/personal-ai.module.js';
 import { RagModule } from './modules/rag/rag.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -35,6 +36,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     AgentsModule,
     RagModule,
     ChatModule,
+    PersonalAiModule,
     // Opt-in (`MCP_ENABLED`, padrão desligado): sem a flag é um módulo vazio (spec 0016).
     AgentsMcpModule.forRoot(),
   ],

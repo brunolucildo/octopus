@@ -77,6 +77,10 @@ Regras práticas:
 - Não logue segredo, token, chave de provedor ou conteúdo sensível.
 - Defina retenção para execuções/logs de agente.
 
+### 5.1 Agente pessoal: provisionar o role do banco (spec 0022)
+
+A migration `…_personal-ai-role` cria o schema `personal_ai` e o role `personal_ai_agent` **sem `LOGIN`** (nenhum segredo no repositório); o usuário de migration precisa poder `CREATE SCHEMA`/`CREATE ROLE`. Em **dev**: `bun run --filter=api db:migrate` e, em `apps/api`, `bun run scripts/provision-personal-ai-role.ts --write-env` (define senha/`LOGIN` e acrescenta `PERSONAL_AI_DATABASE_URL` ao `.env`). Em **produção**: a infra roda `ALTER ROLE personal_ai_agent LOGIN PASSWORD '<segredo do cofre>'` e injeta `PERSONAL_AI_DATABASE_URL`. Sem a variável, só as ferramentas de banco do agente ficam desligadas. O role não tem grant em nenhuma tabela da plataforma; para liberar leitura de uma, use `PERSONAL_AI_READABLE_TABLES` (e o `GRANT SELECT` correspondente, por migration revisada). O e2e `test/personal-ai-db.e2e-spec.ts` valida as permissões num banco descartável (pulado sem Postgres).
+
 ## 6. Erros, logs e observabilidade
 
 - Logs estruturados com operação, identificadores seguros, duração e resultado.

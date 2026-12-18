@@ -50,6 +50,11 @@ describe('Matriz de autenticação (e2e)', () => {
     expect(labels).toContain('DELETE /cache');
     expect(labels).toContain('GET /rag/sources');
     expect(labels).toContain('GET /');
+    // Agente pessoal (spec 0022, R2): todas privadas, sem rota pública nova.
+    expect(labels).toContain('POST /personal-ai/chat');
+    expect(labels).toContain('POST /personal-ai/chat/audio');
+    expect(labels).toContain(`POST /personal-ai/approvals/${SAMPLE_UUID}/approve`);
+    expect(labels).toContain('GET /personal-ai/conversations');
   });
 
   it('só as rotas da allowlist são públicas', () => {

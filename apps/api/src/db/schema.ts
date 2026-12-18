@@ -283,3 +283,136 @@ export const apiKeys = pgTable(
   (table) => [index('api_keys_user_idx').on(table.userId), index('api_keys_hash_idx').on(table.secretHash)],
 );
 export type ApiKeyRow = typeof apiKeys.$inferSelect;
+
+// Agente pessoal (spec 0022). Tudo por usuário; as tabelas do módulo ficam em `public` e NÃO recebem nenhum grant do
+// role do agente (que só enxerga o schema `personal_ai`, criado por migration própria).
+export const paiConversations = pgTable(
+  'pai_conversations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    title: text('title').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index('pai_conversations_user_updated_idx').on(table.userId, table.updatedAt.desc())],
+);
+
+export const paiMessages = pgTable(
+  'pai_messages',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => paiConversations.id, { onDelete: 'cascade' }),
+    role: text('role').notNull(),
+    mode: text('mode').notNull().default('text'),
+    content: text('content').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('pai_messages_conversation_created_idx').on(table.conversationId, table.createdAt),
+    check('pai_messages_role_check', sql`${table.role} in ('user', 'assistant')`),
+    check('pai_messages_mode_check', sql`${table.mode} in ('text', 'audio')`),
+  ],
+);
+
+export const paiMemories = pgTable(
+  'pai_memories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    kind: text('kind').notNull(),
+    content: text('content').notNull(),
+    contentHash: text('content_hash').notNull(),
+    confidence: numeric('confidence', { precision: 3, scale: 2, mode: 'number' }).notNull().default(0.7),
+    sourceMessageId: uuid('source_message_id'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('pai_memories_user_hash_unique').on(table.userId, table.contentHash),
+    index('pai_memories_user_updated_idx').on(table.userId, table.updatedAt.desc()),
+    check('pai_memories_kind_check', sql`${table.kind} in ('fact', 'preference', 'pattern')`),
+  ],
+);
+
+// Texto dos trechos de conhecimento (fonte de verdade); o vetor vive no Pinecone e pode ser reconstruído daqui.
+export const paiChunks = pgTable(
+  'pai_chunks',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    source: text('source').notNull(),
+    content: text('content').notNull(),
+    contentHash: text('content_hash').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique('pai_chunks_user_hash_unique').on(table.userId, table.contentHash),
+    index('pai_chunks_user_created_idx').on(table.userId, table.createdAt.desc()),
+  ],
+);
+
+// Operação destrutiva proposta pelo agente, à espera do operador (R8). `userId` garante o 404 em aprovação alheia.
+export const paiApprovals = pgTable(
+  'pai_approvals',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id')
+      .notNull()
+      .references(() => paiConversations.id, { onDelete: 'cascade' }),
+    sql: text('sql').notNull(),
+    params: jsonb('params').$type<unknown[]>().notNull().default([]),
+    summary: text('summary').notNull(),
+    mode: text('mode').notNull().default('text'),
+    status: text('status').notNull().default('pending'),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    decidedAt: timestamp('decided_at', { withTimezone: true }),
+  },
+  (table) => [
+    index('pai_approvals_conversation_idx').on(table.conversationId),
+    check('pai_approvals_status_check', sql`${table.status} in ('pending', 'approved', 'rejected', 'expired')`),
+    check('pai_approvals_mode_check', sql`${table.mode} in ('text', 'audio')`),
+  ],
+);
+
+// Todo SQL do agente, inclusive as recusas (R9). Sem FK em conversa: a auditoria sobrevive à conversa apagada.
+export const personalAiAudit = pgTable(
+  'personal_ai_audit',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    conversationId: uuid('conversation_id'),
+    sql: text('sql').notNull(),
+    params: jsonb('params').$type<unknown[]>().notNull().default([]),
+    durationMs: integer('duration_ms').notNull().default(0),
+    rows: integer('rows'),
+    outcome: text('outcome').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index('personal_ai_audit_user_created_idx').on(table.userId, table.createdAt.desc()),
+    check('personal_ai_audit_outcome_check', sql`${table.outcome} in ('ok', 'denied', 'error', 'rejected')`),
+  ],
+);
+
+// Ciência do aviso de privacidade (R23), uma por usuário.
+export const paiConsents = pgTable('pai_consents', {
+  userId: uuid('user_id')
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  acceptedAt: timestamp('accepted_at', { withTimezone: true }).notNull().defaultNow(),
+});
