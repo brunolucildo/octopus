@@ -17,7 +17,10 @@ export type AssistantMessage = {
   runId: string | null;
 };
 
-export type ChatMessage = UserMessage | AssistantMessage;
+/** Mensagem local (ex.: `/ajuda`, spec 0021): só existe nesta aba e nunca vai à API. */
+export type SystemMessage = { id: string; role: "system"; text: string };
+
+export type ChatMessage = UserMessage | AssistantMessage | SystemMessage;
 
 const INTERRUPTED_MESSAGE =
   "A conexão foi interrompida antes do fim da resposta. Envie a mensagem de novo para tentar outra vez.";
@@ -116,5 +119,19 @@ export function useChat() {
     [busy, updateAssistant],
   );
 
-  return { messages, formError, busy, send };
+  /** `/limpar` (spec 0021, R7): aborta a leitura em curso (o run segue no servidor) e volta ao estado inicial. */
+  const clear = useCallback(() => {
+    controller.current?.abort();
+    controller.current = null;
+    setBusy(false);
+    setFormError(null);
+    setMessages([]);
+  }, []);
+
+  /** Acrescenta uma mensagem local sem alterar a resposta em andamento (spec 0021, R7). */
+  const addLocalMessage = useCallback((text: string) => {
+    setMessages((current) => [...current, { id: newId(), role: "system", text }]);
+  }, []);
+
+  return { messages, formError, busy, send, clear, addLocalMessage };
 }

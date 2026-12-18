@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "@/app";
@@ -66,7 +66,7 @@ function openChat() {
   renderApp();
 }
 
-const input = () => screen.getByRole("textbox", { name: "Mensagem" });
+const input = () => screen.getByRole("combobox", { name: "Mensagem" });
 const sendButton = () => screen.getByRole("button", { name: "Enviar" });
 
 beforeEach(() => {
@@ -287,5 +287,272 @@ describe("página /chat (R14–R19)", () => {
 
     expect(await screen.findByText("negrito")).toContainHTML("<strong>negrito</strong>");
     expect(document.querySelector("b")).toBeNull();
+  });
+});
+
+describe("slash commands (spec 0021)", () => {
+  const names = () => screen.queryAllByRole("option").map((option) => option.textContent);
+
+  it("/ abre o popup com todos os comandos, o primeiro destacado e o foco no campo (R1, R10)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/");
+
+    expect(screen.getByRole("listbox", { name: "Comandos" })).toBeInTheDocument();
+    expect(names()).toEqual([
+      "/agentesIr para a lista de agentes",
+      "/ajudaMostrar os comandos disponíveis",
+      "/limparLimpar a conversa na tela",
+    ]);
+    const [first] = screen.getAllByRole("option");
+    expect(first).toHaveAttribute("aria-selected", "true");
+    expect(input()).toHaveFocus();
+    expect(input()).toHaveAttribute("aria-expanded", "true");
+    expect(input()).toHaveAttribute("aria-activedescendant", first?.id);
+    expect(screen.getByText("3 comandos disponíveis")).toBeInTheDocument();
+  });
+
+  it("não abre com / fora do início ou com texto comum (R1)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "olá /");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input()).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("filtra por prefixo sem caixa nem acento e volta a listar tudo ao apagar (R2)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/LÍ");
+    expect(names()).toEqual(["/limparLimpar a conversa na tela"]);
+
+    await user.clear(input());
+    await user.type(input(), "/a");
+    expect(names()).toHaveLength(2);
+    await user.type(input(), "{Backspace}");
+    expect(names()).toHaveLength(3);
+  });
+
+  it("↑/↓ movem o destaque com volta ao início e ao fim, sem enviar (R3)", async () => {
+    const { chatCalls } = installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/");
+    const selected = () => screen.getAllByRole("option").findIndex((o) => o.getAttribute("aria-selected") === "true");
+    await user.keyboard("{ArrowDown}");
+    expect(selected()).toBe(1);
+    await user.keyboard("{ArrowDown}{ArrowDown}");
+    expect(selected()).toBe(0);
+    await user.keyboard("{ArrowUp}");
+    expect(selected()).toBe(2);
+    expect(chatCalls).toHaveLength(0);
+  });
+
+  it("Enter completa o comando destacado sem enviar; o segundo Enter executa (R4, R7)", async () => {
+    const { chatCalls } = installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/li{Enter}");
+
+    expect(input()).toHaveValue("/limpar ");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input()).toHaveFocus();
+    expect(chatCalls).toHaveLength(0);
+
+    await user.keyboard("{Enter}");
+    expect(input()).toHaveValue("");
+    expect(chatCalls).toHaveLength(0);
+  });
+
+  it("completa um comando já digitado por inteiro em vez de executar (R4)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/ajuda{Enter}");
+
+    expect(input()).toHaveValue("/ajuda ");
+    expect(screen.queryByText("Comandos disponíveis:")).toBeNull();
+  });
+
+  it("Tab completa com o popup aberto e não captura o foco com ele fechado (R4)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/ag{Tab}");
+    expect(input()).toHaveValue("/agentes ");
+    expect(input()).toHaveFocus();
+
+    await user.keyboard("{Tab}");
+    expect(input()).not.toHaveFocus();
+  });
+
+  it("clicar num item completa o comando e devolve o foco ao campo (R5)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/");
+    await user.click(screen.getByRole("option", { name: /\/ajuda/ }));
+
+    expect(input()).toHaveValue("/ajuda ");
+    expect(input()).toHaveFocus();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("Esc fecha o popup mantendo o texto; digitar de novo reabre (R6)", async () => {
+    installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/li{Escape}");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(input()).toHaveValue("/li");
+    expect(input()).toHaveFocus();
+
+    await user.type(input(), "m");
+    expect(names()).toEqual(["/limparLimpar a conversa na tela"]);
+  });
+
+  it("sem correspondência mostra o aviso e o Enter envia como mensagem comum (R8, R9)", async () => {
+    const stream = controllableStream();
+    const { chatCalls } = installFakeApi([stream.response]);
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/xyz");
+    expect(screen.getByText("Nenhum comando encontrado.", { selector: "p:not(.sr-only)" })).toBeInTheDocument();
+    expect(input()).not.toHaveAttribute("aria-controls");
+
+    await user.keyboard("{Enter}");
+    expect(chatCalls).toEqual([{ body: { message: "/xyz" } }]);
+    act(() => stream.close());
+  });
+
+  it("comando com argumento vai ao chat como mensagem comum (R8)", async () => {
+    const stream = controllableStream();
+    const { chatCalls } = installFakeApi([stream.response]);
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/limpar algo{Enter}");
+
+    expect(chatCalls).toEqual([{ body: { message: "/limpar algo" } }]);
+    act(() => stream.close());
+  });
+
+  it("/ajuda mostra os comandos como mensagem local, sem chamar a API (R7)", async () => {
+    const { chatCalls } = installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/ajuda ");
+    await user.keyboard("{Enter}");
+
+    const log = screen.getByRole("log", { name: "Conversa" });
+    expect(within(log).getByText(/Comandos disponíveis:/)).toHaveTextContent("/limpar — Limpar a conversa na tela");
+    expect(within(log).getByText("Octopus")).toBeInTheDocument();
+    expect(input()).toHaveValue("");
+    expect(chatCalls).toHaveLength(0);
+    expect(screen.getByRole("status")).toHaveTextContent("");
+  });
+
+  it("/agentes navega para /agents sem recarregar (R7)", async () => {
+    const { chatCalls } = installFakeApi();
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "/agentes ");
+    await user.keyboard("{Enter}");
+
+    expect(window.location.pathname).toBe("/agents");
+    expect(chatCalls).toHaveLength(0);
+  });
+
+  it("/limpar esvazia a conversa e, com resposta em andamento, libera novo envio (R7, R11)", async () => {
+    const first = controllableStream();
+    const second = controllableStream();
+    const { chatCalls } = installFakeApi([first.response, second.response]);
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "primeira{Enter}");
+    act(() => first.emit("route", { agentId: "a1", agentName: "Clima" }));
+    expect(await screen.findByText("primeira")).toBeInTheDocument();
+    expect(sendButton()).toBeDisabled();
+
+    await user.type(input(), "/limpar ");
+    expect(sendButton()).toBeEnabled();
+    await user.keyboard("{Enter}");
+
+    expect(screen.queryByText("primeira")).toBeNull();
+    expect(screen.getByText("Pergunte qualquer coisa aos seus agentes.")).toBeInTheDocument();
+    expect(chatCalls).toHaveLength(1);
+
+    await user.type(input(), "segunda{Enter}");
+    expect(chatCalls).toHaveLength(2);
+    expect(await screen.findByText("segunda")).toBeInTheDocument();
+    act(() => second.close());
+  });
+
+  it("texto comum segue bloqueado durante a resposta, mas /ajuda funciona sem alterá-la (R11)", async () => {
+    const stream = controllableStream();
+    installFakeApi([stream.response]);
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "oi{Enter}");
+    act(() => stream.emit("route", { agentId: "a1", agentName: "Clima" }));
+    act(() => stream.emit("delta", { text: "Parcial" }));
+    expect(await screen.findByText("Parcial")).toBeInTheDocument();
+
+    await user.type(input(), "outra");
+    expect(sendButton()).toBeDisabled();
+    await user.clear(input());
+
+    await user.type(input(), "/ajuda ");
+    await user.keyboard("{Enter}");
+    const log = screen.getByRole("log", { name: "Conversa" });
+    expect(within(log).getByText(/Comandos disponíveis:/)).toBeInTheDocument();
+    expect(within(log).getByText("Parcial")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Respondendo…");
+    act(() => stream.close());
+  });
+
+  it("não intercepta Enter nem setas durante a composição IME (R12)", async () => {
+    const { chatCalls } = installFakeApi();
+    openChat();
+    const field = input();
+    field.focus();
+    fireEvent.change(field, { target: { value: "/" } });
+
+    fireEvent.keyDown(field, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(field, { key: "ArrowDown", isComposing: true });
+
+    expect(field).toHaveValue("/");
+    expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+    expect(chatCalls).toHaveLength(0);
+  });
+
+  it("sem popup, Enter envia e Shift+Enter quebra linha como antes", async () => {
+    const stream = controllableStream();
+    const { chatCalls } = installFakeApi([stream.response]);
+    const user = userEvent.setup();
+    openChat();
+
+    await user.type(input(), "a{Shift>}{Enter}{/Shift}b");
+    expect(input()).toHaveValue("a\nb");
+    await user.keyboard("{Enter}");
+    expect(chatCalls).toEqual([{ body: { message: "a\nb" } }]);
+    act(() => stream.close());
   });
 });
