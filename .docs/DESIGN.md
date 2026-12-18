@@ -25,8 +25,9 @@
 
 ## 2.1 Navegação
 
-- Cabeçalho comum (`AppHeader`) com a marca, o menu principal (`<nav aria-label="Principal">`: Agentes e RAG; página atual marcada com `aria-current="page"`, sublinhado e fundo, nunca só por cor) e as ações da página à direita. No mobile o menu quebra para a linha de baixo.
+- Cabeçalho comum (`AppHeader`) com a marca, o menu principal (`<nav aria-label="Principal">`: Agentes (`/agents`, rota canônica; `/` redireciona), Chat, RAG e Conta; página atual marcada com `aria-current="page"`, sublinhado e fundo, nunca só por cor) e as ações da página à direita. No mobile o menu quebra para a linha de baixo.
 - Ao navegar, o foco vai para o `<main id="conteudo">` e o título do documento muda (`Base de conhecimento · Octopus`).
+- `/chat` (spec 0019): tela limpa, **sem** `AppHeader` nem rodapé — só "Voltar" (ghost, ícone + texto) no topo à esquerda, a conversa rolável (`role="log"`) e o formulário fixo embaixo (campo + "Enviar"). Mensagens do operador à direita em superfície `secondary`, rotuladas "Você"; do assistente à esquerda em `card`, rotuladas com o nome do agente (`translate="no"`) e renderizadas com o Markdown seguro. Estados: vazio orientativo; "Escolhendo agente…" → "Respondendo…" na própria mensagem (com `aria-busy`) e numa região `aria-live` única; erro na mensagem ("Falhou:", borda `destructive`, nunca só cor); recusa antes do stream aparece sob o campo e o texto digitado fica. Enter envia, Shift+Enter quebra linha; botão desabilitado com campo vazio ou durante a resposta. A Palmeirinha continua global (não é cabeçalho nem rodapé).
 - `/rag`: aviso de dados em memória, "Colar texto" e "Enviar arquivos" lado a lado em telas largas, lista de fontes (estados carregando, vazio, erro com dica do Docker no 503), remoção com confirmação e "Testar a busca".
 
 ## 3. Regras mínimas

@@ -15,7 +15,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | ------------------- | -------------------------------------------------------------------------------------------- |
 | Monorepo            | Turborepo + Bun workspaces (`apps/*`, `packages/*`)                                          |
 | API (`apps/api`)    | Nest.js 12 (ESM), módulos `agents` e `rag` em camadas (CRUD `/agents` e execução `/agents/:id/runs` com loop próprio e Mastra + OpenAI só como adaptador de uma chamada de modelo por iteração, ver ADR 0003 e ADR 0006), Zod, Drizzle/Postgres, Swagger em `/docs`, CORS configurável, Vitest (unit + e2e) |
-| Web (`apps/app`)    | React 19 + Vite 8 + Tailwind v4 + shadcn/ui, roteador mínimo próprio (`/` Agentes, `/rag` Base de conhecimento, `/conta` Minha conta; ADR 0009), CRUD de agentes com interruptor ativo/inativo (lista e detalhe), execução (RUN) e histórico no detalhe, gerenciamento de chaves de API em `/conta` (spec 0017), mascote decorativo Palmeirinha (`features/mascot`, spec 0006), Vitest + Testing Library |
+| Web (`apps/app`)    | React 19 + Vite 8 + Tailwind v4 + shadcn/ui, roteador mínimo próprio (`/agents` Agentes — `/` redireciona —, `/chat` Chat, `/rag` Base de conhecimento, `/conta` Minha conta; ADR 0009 e 0020), CRUD de agentes com interruptor ativo/inativo (lista e detalhe), execução (RUN) e histórico no detalhe, gerenciamento de chaves de API em `/conta` (spec 0017), mascote decorativo Palmeirinha (`features/mascot`, spec 0006), Vitest + Testing Library |
 | Pacotes             | `packages/typescript-config` (base/nextjs/react-library)                                     |
 | Tools dos agentes   | Catálogo (`ToolRegistry`) + política de acesso (`ToolAccessPolicy`) consultados a cada run; tools `get_temperature` (Open-Meteo, sem chave), `ask_openai`, `run_command` (allowlist) e `web_search` (Tavily, ADR 0005); cada agente só usa as tools da sua lista `allowedTools` (ADR 0004) |
 | Base de conhecimento (RAG) | Módulo `rag` em camadas (`/rag`): ingestão de texto e arquivos `.md/.txt/.pdf/.doc/.docx`, chunking, embeddings OpenAI e **Pinecone Local** (Docker, só em memória) por REST; a tool `search_knowledge` dos agentes consulta a base por um port (spec 0011, ADR 0008) |
@@ -25,6 +25,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | Integração GitHub   | Tools `create_github_issue`, `comment_github_issue`, `get_github_pull_request` e `submit_github_pr_review` sobre o `gh` do servidor (repositório fixo) e receptor `POST /webhooks/github` com assinatura HMAC que dispara agentes com o trigger `github` (spec 0015, ADR 0017); ver §2.2.7 e `GITHUB.md` |
 | Chaves de API       | Módulo `auth` (spec 0017, ADR 0019): tabela `api_keys` por conta, `POST/GET/DELETE /auth/api-keys` com sessão; segredo exibido só na criação, hash sha256 persistido, limite de 10 ativas por conta; usadas somente como Bearer em `/mcp`; ver §2.2.9 |
 | Servidor MCP        | Módulo `mcp` (spec 0016, ADR 0018; autenticado na spec 0017, ADR 0019): `POST /mcp` (Streamable HTTP, sem estado) com as tools `list_agents`, `create_agent` e `update_agent` sobre os mesmos casos de uso da API REST; **opt-in** por `MCP_ENABLED` (padrão desligado) e **autenticado por chave de API Bearer** quando ligado; ver §2.2.8 |
+| Chat (spec 0019, ADR 0020) | Módulo `chat` em camadas: `POST /chat` escolhe o agente pelo **Jev** (`Choice` da TypeSafe, por `fetch`) entre os ativos, manuais e sem aprovação, roda um run `manual` comum com o adaptador **AI SDK** do `ReasoningModel` e responde por **SSE** (`route` → `delta`* → `done`/`error`) depois dos guardrails de saída; ver §2.2.10 |
 | Guardrails e limites | Verificação de entrada e saída dos runs, teto de tokens, concorrência e tempo (spec 0014, ADR 0014 a 0016); ver §2.2.6 |
 | Observabilidade     | Não configurada (há dependência `@nestjs/observe` no scaffold, sem setup de produto)         |
 | CI/CD               | `.github/workflows/ci.yml`: lint, tipos, build e testes (API, e2e e app) em push e PR; evals ao vivo em agendamento semanal e `workflow_dispatch` (nunca em PR) |
@@ -76,6 +77,7 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 | `GH_TOKEN`       | `apps/api` | — | opcional; fixa a identidade do `gh` no servidor (senão vale a conta ativa) |
 | `GITHUB_MAX_CONCURRENT_RUNS` | `apps/api` | `3` | runs simultâneos de origem `github` (1 a 100); acima disso o webhook responde `503` |
 | `MCP_ENABLED`    | `apps/api` | `false`                  | `true` liga o servidor MCP em `POST /mcp`, que passa a exigir `Authorization: Bearer <chave de API>` (spec 0017, ADR 0019); vazio/ausente = desligado (`/mcp` responde `404`); valor diferente de `true`/`false` impede a API de subir; lido na montagem, reinicie ao mudar |
+| `TYPESAFE_API_KEY` | `apps/api` | — | só servidor; chave do Jev (TypeSafe) usada pelo roteamento do chat (spec 0019); ausente: `POST /chat` responde `503`, o resto da API funciona; nunca em `VITE_*`, log ou erro |
 | `PORT`           | `apps/api` | `3002`                   |                                                    |
 | `CORS_ORIGINS`   | `apps/api` | `http://localhost:5173`  | origens do app, separadas por vírgula              |
 
@@ -167,6 +169,15 @@ O repositório tem a API com o CRUD de agentes (spec 0001) e o app web que o con
 - **UI:** `/conta` (protegida pelo `AuthGate`, link "Conta" no `AppHeader`, título "Minha conta") consome `features/api-keys` (TanStack Query): formulário de criação, segredo exibido uma vez com botão copiar, lista com nome/prefixo/criação/último uso/estado, revogação com confirmação e estados de vazio/carregando/erro/sucesso.
 - **Observabilidade:** `auth.api_key.created`, `auth.api_key.revoked` e `auth.api_key.authenticated` registram só metadados seguros (`userId`, `apiKeyId`, `prefix`, `ação`, `resultado`); segredo, hash e `Authorization` nunca entram em log nem em mensagem de erro.
 
+### 2.2.10 Chat com roteamento Jev (spec 0019, ADR 0020)
+
+- **Endpoint:** `POST /chat` (privado pelo guard global), corpo estrito `{ message }` (1–10 000 caracteres após `trim`; campo desconhecido → `400`). Recusas **antes** do stream, em JSON e nesta ordem: filtro genérico de entrada (`GuardrailService.screenInput`: segredo/injeção, sem juiz) → `422`; nenhum agente ativo, sem trigger `cron` e sem "Exigir aprovação" → `409`; `TYPESAFE_API_KEY` ausente → `503`; vaga do usuário (`RunLimiter.acquire`) → `429` com `Retry-After`; falha/timeout/resposta inválida do Jev → `502` (vaga devolvida). Nenhuma dessas cria run.
+- **Roteamento:** `TypesafeJevRouter` faz **uma** pergunta `choice` a `POST https://api.typesafe.ai/v1/systemone` (`jev-latest`, timeout 5 s, sem retry): estado = só a mensagem atual; opções = `name` → `description` (ou o nome). Executa a opção de maior probabilidade, sem limiar. `instructions`, histórico e dados de run nunca saem da API.
+- **Run:** o agente escolhido roda pelo `RunExecutor` como run `manual` (`startedByUserId`, `input` = mensagem), com a vaga já reservada (`start(..., { slot })`, sem segundo `acquire`) e o `AiSdkReasoningModel` (`ai` + `@ai-sdk/openai`) no lugar do modelo do módulo (`{ model }`), só neste run e sem cache. O `checkInput` completo (juiz com `instructions`) roda dentro do executor, depois do `route`.
+- **Stream (`text/event-stream`):** `route` `{ agentId, agentName }` → zero ou mais `delta` `{ text }` → `done` `{ runId, status, output }` ou `error` `{ message, rule? }`. Os `delta` saem só depois de o run terminar `completed` (saída já aprovada pelos guardrails): um por parte gerada quando a saída é a concatenação delas; com redação, o texto aprovado inteiro. Juiz de entrada bloqueia → `error` sem run; saída bloqueada → `error` e run `failed`/`guardrail_blocked`; falha do provedor → `error` e run `failed`. Cliente que fecha a conexão só para a leitura: o run termina e é gravado.
+- **Logs:** `chat.turn.routed`, `chat.turn.finished`, `chat.route.jev` (ids, desfecho, contagem, duração); nunca a mensagem, a resposta nem a chave.
+- **Fora desta fase:** stream de passos/tools, histórico persistido, contexto entre turnos, cancelamento no servidor, agentes `cron`/com aprovação no chat.
+
 ### 2.3 Tools dos agentes
 
 - Cada tool é um `AgentTool` (`id`, `description`, `inputSchema` Zod, `execute`) em `apps/api/src/modules/agents/infrastructure/tools/`, registrada no `StaticToolRegistry`. `id` só com letras, números, `_` e `-`.
@@ -249,7 +260,7 @@ apps/app/src/
   components/ui/           # componentes shadcn/ui (código do projeto)
   features/<dominio>/      # types, api, hooks, form e components da feature
   lib/                     # api-client, config, format, utils
-  routes/                  # composição de páginas (agents-page, rag-page, not-found-page)
+  routes/                  # composição de páginas (agents-page, chat-page, rag-page, account-page, not-found-page)
   app.tsx                  # escolhe a página pelo caminho (ADR 0009)
   main.tsx
 ```
@@ -258,7 +269,8 @@ apps/app/src/
 - `features/runs/`: histórico e execução de runs. `types.ts` (schemas Zod do run, do passo e rótulos pt-BR com fallback para valor desconhecido), `api.ts`, `hooks.ts` (detalhe do run em query própria, `["run-detail", …]`, `staleTime` infinito e semeada pelo `POST`) e `components/` (`runs-list`, `run-agent-card`, `run-steps-sheet` com o painel "Passos do run" aberto sobre o detalhe do agente, `run-step-item`, `run-parts`). Spec 0009. O passo decidido pelo cache mostra o selo de texto "Decisão do cache" (`decisionSource`, spec 0012); resposta sem o campo é lida como `provider`. Spec 0013: run `awaiting_approval` mostra o selo "Aguardando aprovação" (ponto vazado + texto), o botão vira "Revisar" e o painel de passos abre com `run-approval-panel` (tools propostas com descrição, aviso "Sensível" e entrada; motivo opcional; "Aprovar e executar"/"Rejeitar"); `useApproveRun`/`useRejectRun` atualizam o detalhe e a lista e revalidam em `404`/`409`; o detalhe de run pendente nunca fica em cache (`staleTime` 0). O interruptor "Exigir aprovação" (`AgentApprovalSwitch`) fica na lista, no detalhe e no formulário.
 - `features/rag/`: base de conhecimento (spec 0011). `types.ts` (schemas Zod, limites e validação de arquivo no cliente), `api.ts` (JSON e multipart), `hooks.ts` e `components/` (`text-source-form`, `file-sources-uploader` com envio **um por vez** e status por arquivo, `sources-list`, `delete-source-dialog`, `search-panel`). `lib/router.tsx` é o roteador mínimo e `components/app-header.tsx` o cabeçalho com o menu (ADR 0009).
 - `features/mascot/`: Palmeirinha (spec 0006). `behavior.ts` (máquina de estados pura), `events.ts` (barramento de eventos nomeados que os hooks de agentes e runs emitem), `preference.ts` (mostrar/esconder em `localStorage`, `useSyncExternalStore`) e `components/`. Só `apps/app`; sem API nem dependência nova. Persistência apenas da preferência de ocultar (`octopus:mascot`); posição do mouse não é guardada nem enviada a lugar nenhum.
-- TanStack Query para dados remotos (cache, loading/erro, mutations).
+- `features/chat/`: chat (spec 0019). `sse.ts` (leitor de `text/event-stream` por partes), `api.ts` (eventos validados com Zod; `sendChatMessage` sobre `apiStream` de `lib/api-client.ts`) e `use-chat.ts` (conversa só na aba; recusa antes do stream vira erro no formulário e mantém o texto). `routes/chat-page.tsx` não usa o `AppHeader`: "Voltar" para `/agents`, conversa rolável (`role="log"`), status em `aria-live`, Markdown seguro, Enter envia e Shift+Enter quebra linha.
+- TanStack Query para dados remotos (cache, loading/erro, mutations). O chat é exceção: o stream SSE não é cache, vive no estado da página.
 - Componentes reutilizáveis em `packages/ui` quando houver repetição real (hoje ficam em `apps/app/src/components/ui`).
 
 ### 4.4 Observabilidade (alvo)
@@ -285,6 +297,7 @@ apps/app/src/
 | Integração GitHub | Tools sobre o `gh` do servidor, webhook assinado por HMAC, trigger `github`, repositório fixo | `.adrs/0017-*` |
 | Servidor MCP | `@nestjs/mcp`, `POST /mcp` Streamable HTTP sem estado, opt-in (`MCP_ENABLED`) | `.adrs/0018-*` |
 | Chaves de API e auth do MCP | Chaves por conta, hash-only, `Bearer` só em `/mcp`, `/conta` para gerenciar | `.adrs/0019-*` |
+| Chat | Jev (`Choice`) por `fetch`, adaptador AI SDK do `ReasoningModel` só no chat, SSE após os guardrails de saída, uma vaga por mensagem | `.adrs/0020-*` |
 
 ## 6. Dúvidas e lacunas conhecidas
 

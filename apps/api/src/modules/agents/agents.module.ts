@@ -32,7 +32,12 @@ import { PendingRunsReconciler } from './application/pending-runs-reconciler.js'
 import { RunExecutor } from './application/run-executor.js';
 import { ApproveRunUseCase } from './application/use-cases/approve-run.use-case.js';
 import { RejectRunUseCase } from './application/use-cases/reject-run.use-case.js';
-import { REASONING_MODEL, REASONING_MODEL_ORIGIN, type ReasoningModel } from './application/ports/reasoning-model.js';
+import {
+  REASONING_MODEL,
+  REASONING_MODEL_ORIGIN,
+  STREAMING_REASONING_MODEL,
+  type ReasoningModel,
+} from './application/ports/reasoning-model.js';
 import { MEMORIES_REPOSITORY } from './application/ports/memories.repository.js';
 import { RUNS_REPOSITORY } from './application/ports/runs.repository.js';
 import { TOOL_ACCESS_POLICY } from './application/ports/tool-access-policy.js';
@@ -52,6 +57,7 @@ import { RagKnowledgeSearch } from './infrastructure/rag-knowledge-search.js';
 import { CachedReasoningModel } from './infrastructure/cached-reasoning-model.js';
 import { CachedKnowledgeSearch } from './infrastructure/cached-knowledge-search.js';
 import { MastraReasoningModel } from './infrastructure/mastra-reasoning-model.js';
+import { AiSdkReasoningModel } from './infrastructure/ai-sdk-reasoning-model.js';
 import { AgentAllowedToolsPolicy } from './infrastructure/tools/agent-allowed-tools-policy.js';
 import { StaticToolRegistry } from './infrastructure/tools/static-tool-registry.js';
 import { AgentsController } from './interface/http/agents.controller.js';
@@ -85,6 +91,8 @@ import { ToolsController } from './interface/http/tools.controller.js';
       useFactory: (origin: ReasoningModel, cache: TwoLayerCache) => new CachedReasoningModel(origin, cache),
       inject: [REASONING_MODEL_ORIGIN, TWO_LAYER_CACHE],
     },
+    // Adaptador AI SDK do mesmo port, só para os runs do chat (spec 0019, ADR 0020); sem cache: os trechos vêm do provedor.
+    { provide: STREAMING_REASONING_MODEL, useClass: AiSdkReasoningModel },
     // Idem para a busca da tool search_knowledge; POST /rag/search usa o caso de uso direto, sem cache.
     {
       provide: KNOWLEDGE_SEARCH_ORIGIN,
@@ -134,6 +142,17 @@ import { ToolsController } from './interface/http/tools.controller.js';
     ListToolsUseCase,
   ],
   // O módulo MCP (spec 0016) chama os mesmos casos de uso e consulta o catálogo para orientar o cliente.
-  exports: [CreateAgentUseCase, ListAgentsUseCase, UpdateAgentUseCase, TOOL_REGISTRY],
+  // O chat (spec 0019) roteia entre os agentes e roda o escolhido pelo mesmo executor, guardrails e limites.
+  exports: [
+    CreateAgentUseCase,
+    ListAgentsUseCase,
+    UpdateAgentUseCase,
+    TOOL_REGISTRY,
+    AGENTS_REPOSITORY,
+    RunExecutor,
+    RunLimiter,
+    GuardrailService,
+    STREAMING_REASONING_MODEL,
+  ],
 })
 export class AgentsModule {}

@@ -72,6 +72,32 @@ export class GuardrailService {
   }
 
   /**
+   * Filtro genérico de entrada (spec 0019, R6): segredo e injeção (com a ação global), sem juiz nem
+   * `instructions` de agente. Roda antes de a mensagem sair para um serviço de terceiros. Devolve a regra que
+   * bloqueia ou `null`; só o bloqueio vai ao log — marcações ficam para o `checkInput` do run.
+   */
+  screenInput(input: string, userId: string | null): GuardrailRule | null {
+    const rule: GuardrailRule | null = containsSecret(input)
+      ? 'secret_in_input'
+      : detectPromptInjection(input) && this.limits.injectionAction === 'block'
+        ? 'prompt_injection'
+        : null;
+    if (rule !== null) {
+      this.logger.log({
+        event: 'agent.guardrail.triggered',
+        runId: null,
+        agentId: null,
+        userId,
+        phase: 'input',
+        rule,
+        action: 'blocked',
+        source: 'chat',
+      });
+    }
+    return rule;
+  }
+
+  /**
    * Saída final: segredo sempre redigido; dados pessoais conforme o agente; vazamento das instruções e juiz
    * bloqueiam. Falha do juiz fecha (bloqueia), nunca libera.
    */

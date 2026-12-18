@@ -21,6 +21,7 @@ import { AgentLoop } from './agent-loop.js';
 import { GuardrailService } from './guardrail-service.js';
 import { EMPTY_CHAIN, PendingApprovals, type ChainTotals, type PendingRun, type RunContext } from './pending-approvals.js';
 import type { AgentTool } from './ports/agent-tool.js';
+import type { ReasoningModel } from './ports/reasoning-model.js';
 import { AGENTS_REPOSITORY } from './ports/agents.repository.js';
 import type { AgentsRepository } from './ports/agents.repository.js';
 import type { ApprovalDecision } from './ports/approval-gate.js';
@@ -32,7 +33,7 @@ import { TOOL_ACCESS_POLICY } from './ports/tool-access-policy.js';
 import type { ToolAccessPolicy } from './ports/tool-access-policy.js';
 import { TOOL_REGISTRY } from './ports/tool-registry.js';
 import type { ToolRegistry } from './ports/tool-registry.js';
-import { RunLimiter, type RunKind } from './run-limiter.js';
+import { RunLimiter, type RunKind, type RunSlot } from './run-limiter.js';
 import { RunSession, type SessionSegment } from './run-session.js';
 
 /** Entrada gravada no run encadeado barrado por guardrail quando o texto não pode aparecer (spec 0014, R27). */
@@ -43,6 +44,12 @@ export type RunOriginInfo =
   | { origin: 'manual'; triggeredByRunId: null }
   | { origin: 'agent'; triggeredByRunId: string }
   | { origin: 'github'; triggeredByRunId: null };
+
+/**
+ * Ajustes do run vindos de quem o inicia (só o chat usa; spec 0019): a vaga já reservada antes do roteamento,
+ * que o executor assume e libera sem um segundo `acquire`, e o modelo deste run no lugar do padrão.
+ */
+export type StartOptions = { slot?: RunSlot; model?: ReasoningModel };
 
 type ApprovalLogEvent = 'requested' | 'approved' | 'rejected' | 'expired' | 'interrupted';
 
@@ -106,7 +113,8 @@ export class RunExecutor {
    *
    * Antes de gastar: confere os limites do usuário (429, sem criar run) e os guardrails de entrada (run manual
    * barrado → `GuardrailBlockedError` sem run; encadeado → run `failed`/`guardrail_blocked`). A vaga de execução
-   * é devolvida quando o run termina ou pausa na aprovação (spec 0014).
+   * é devolvida quando o run termina ou pausa na aprovação (spec 0014). Com `options.slot`, a vaga já foi
+   * reservada por quem chama: o executor não pede outra e a devolve ao fim, como a sua (spec 0019, R14).
    */
   async start(
     agent: Agent,
@@ -115,14 +123,18 @@ export class RunExecutor {
     depth: number,
     userId: string | null = null,
     chain: ChainTotals = EMPTY_CHAIN,
+    options: StartOptions = {},
   ): Promise<Run> {
     const kind: RunKind = origin.origin === 'manual' ? 'manual' : origin.origin === 'github' ? 'github' : 'chained';
-    if (kind === 'manual') this.assertApprovalCapacity(agent, userId);
-    const slot = this.limiter.acquire(userId, kind);
+    let slot = options.slot;
     try {
-      return await this.startWithinLimits(agent, input, origin, depth, userId, chain);
+      if (slot === undefined) {
+        if (kind === 'manual') this.assertApprovalCapacity(agent, userId);
+        slot = this.limiter.acquire(userId, kind);
+      }
+      return await this.startWithinLimits(agent, input, origin, depth, userId, chain, options.model);
     } finally {
-      slot.release();
+      slot?.release();
     }
   }
 
@@ -133,6 +145,7 @@ export class RunExecutor {
     depth: number,
     userId: string | null,
     chain: ChainTotals,
+    model: ReasoningModel | undefined,
   ): Promise<Run> {
     const runId = randomUUID();
     const startedAt = new Date();
@@ -158,6 +171,7 @@ export class RunExecutor {
       initialUsage: gate.usage,
       timeoutMs: this.limits.timeoutMs,
       depth,
+      ...(model !== undefined ? { model } : {}),
       onTransition: (event, activeMs) => this.logTransition(runId, agent.id, event, activeMs),
     });
     const context: RunContext = { runId, agent, input, ...origin, userId, startedAt, depth, chain, session };

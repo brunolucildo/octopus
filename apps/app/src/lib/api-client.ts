@@ -91,14 +91,12 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
-/**
- * Faz a chamada HTTP e devolve o JSON bruto (`undefined` em 204).
- * Quem chama valida o formato com um schema; este client só trata transporte e erros.
- */
-export async function apiRequest(
+/** Transporte comum: credenciais, corpo, falha de rede e erro HTTP (com o aviso de sessão expirada). */
+async function send(
   path: string,
-  { method = "GET", body, signal }: RequestOptions = {},
-): Promise<unknown> {
+  { method = "GET", body, signal }: RequestOptions,
+  accept: string,
+): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -107,7 +105,7 @@ export async function apiRequest(
       // A sessão vai num cookie HttpOnly: o JavaScript do app nunca lê a credencial.
       credentials: "include",
       headers: {
-        Accept: "application/json",
+        Accept: accept,
         ...(body === undefined || body instanceof FormData
           ? {}
           : { "Content-Type": "application/json" }),
@@ -125,6 +123,15 @@ export async function apiRequest(
     }
     throw await toHttpError(response);
   }
+  return response;
+}
+
+/**
+ * Faz a chamada HTTP e devolve o JSON bruto (`undefined` em 204).
+ * Quem chama valida o formato com um schema; este client só trata transporte e erros.
+ */
+export async function apiRequest(path: string, options: RequestOptions = {}): Promise<unknown> {
+  const response = await send(path, options, "application/json");
   if (response.status === 204) return undefined;
 
   try {
@@ -136,6 +143,26 @@ export async function apiRequest(
       message: INVALID_RESPONSE_MESSAGE,
     });
   }
+}
+
+/**
+ * Chamada que responde `text/event-stream` (chat, spec 0019). Recusas antes do stream chegam em JSON e viram
+ * `ApiError` como em `apiRequest`; aceita, devolve o corpo para leitura incremental.
+ */
+export async function apiStream(
+  path: string,
+  options: RequestOptions = {},
+): Promise<ReadableStream<Uint8Array>> {
+  const response = await send(path, options, "text/event-stream");
+  const type = response.headers.get("Content-Type") ?? "";
+  if (!type.includes("text/event-stream") || response.body === null) {
+    throw new ApiError({
+      kind: "invalid-response",
+      status: response.status,
+      message: INVALID_RESPONSE_MESSAGE,
+    });
+  }
+  return response.body;
 }
 
 export function invalidResponseError(): ApiError {

@@ -1,8 +1,8 @@
 import { useSyncExternalStore, type ComponentProps, type MouseEvent } from "react";
 
 /**
- * Roteador mínimo para duas telas (`/` e `/rag`; ADR 0008): lê o caminho de `window.location` e navega com
- * `history.pushState`. Sem parâmetros de rota nem rotas aninhadas; se isso aparecer, trocar por uma biblioteca.
+ * Roteador mínimo (ADR 0009): lê o caminho de `window.location` e navega com `history.pushState`. Sem parâmetros
+ * de rota nem rotas aninhadas; se isso aparecer, trocar por uma biblioteca.
  */
 
 const NAVIGATE_EVENT = "app:navigate";
@@ -31,6 +31,20 @@ export function navigate(to: string) {
   if (normalizePath(to) === getPath()) return;
   window.history.pushState(null, "", to);
   window.dispatchEvent(new Event(NAVIGATE_EVENT));
+}
+
+/** Rota canônica da tela de Agentes (spec 0019, R2): `/` só redireciona para cá. */
+export const AGENTS_PATH = "/agents";
+
+/**
+ * Troca `/` por `/agents` com `replaceState`, preservando query e hash (ex.: `?agentId=`), sem criar entrada no
+ * histórico. Devolve `true` se redirecionou.
+ */
+export function redirectRootToAgents(): boolean {
+  if (getPath() !== "/") return false;
+  window.history.replaceState(null, "", `${AGENTS_PATH}${window.location.search}${window.location.hash}`);
+  window.dispatchEvent(new Event(NAVIGATE_EVENT));
+  return true;
 }
 
 type LinkProps = Omit<ComponentProps<"a">, "href"> & { to: string };

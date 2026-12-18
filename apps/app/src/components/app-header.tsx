@@ -4,7 +4,8 @@ import { Link, usePathname } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
 export const NAV_ITEMS = [
-  { to: "/", label: "Agentes" },
+  { to: "/agents", label: "Agentes" },
+  { to: "/chat", label: "Chat" },
   { to: "/rag", label: "RAG" },
   { to: "/conta", label: "Conta" },
 ] as const;

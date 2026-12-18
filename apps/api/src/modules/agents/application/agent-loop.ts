@@ -48,6 +48,11 @@ export type AgentLoopRequest = {
    * e só continua com o que o operador aprovar.
    */
   approvalGate?: ApprovalGate;
+  /**
+   * Modelo deste run, no lugar do `REASONING_MODEL` do módulo. Só o chat injeta (adaptador AI SDK, spec 0019);
+   * os demais runs usam o modelo de sempre (ADR 0006).
+   */
+  model?: ReasoningModel;
 };
 
 /** Chamada de tool já conferida: ou pronta para executar (com a entrada validada) ou recusada por regra. */
@@ -77,6 +82,7 @@ export class AgentLoop {
     tools,
     signal,
     approvalGate,
+    model = this.model,
     userId = null,
     depth = 0,
   }: AgentLoopRequest): Promise<void> {
@@ -111,7 +117,7 @@ export class AgentLoop {
       // Raciocinar: uma chamada ao modelo.
       trace.moveTo('reasoning');
       const forcedToolId = history.length === 0 ? tools.find((tool) => tool.callFirst)?.id : undefined;
-      const decision = await this.reason(trace, {
+      const decision = await this.reason(model, trace, {
         agent,
         messages,
         tools,
@@ -243,11 +249,12 @@ export class AgentLoop {
 
   /** Erro do provedor (ou chave ausente) encerra o run; devolve `null` nesse caso. */
   private async reason(
+    model: ReasoningModel,
     trace: RunTrace,
     request: Parameters<ReasoningModel['reason']>[0],
   ): Promise<ReasoningDecision | null> {
     try {
-      return await this.model.reason(request);
+      return await model.reason(request);
     } catch (error) {
       trace.fail('error', describeRunFailure(error));
       return null;

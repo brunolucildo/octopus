@@ -10,6 +10,7 @@ import { AuthGate } from "@/features/auth/components/auth-gate";
 import { Toaster } from "@/components/ui/sonner";
 import { Mascot } from "@/features/mascot/components/mascot";
 import { shouldRetry } from "@/features/agents/hooks";
+import { redirectRootToAgents } from "@/lib/router";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -17,6 +18,9 @@ const queryClient = new QueryClient({
     queries: { retry: shouldRetry, refetchOnWindowFocus: false },
   },
 });
+
+// `/` vira `/agents` antes do primeiro render (spec 0019, R2).
+redirectRootToAgents();
 
 const rootElement = document.getElementById("root");
 if (rootElement === null) throw new Error("Elemento #root não encontrado.");
