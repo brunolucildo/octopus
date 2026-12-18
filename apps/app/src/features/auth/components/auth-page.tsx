@@ -8,6 +8,7 @@ import { ApiError } from "@/lib/api-client";
 import { useLogin, useRegister } from "../hooks";
 import { PasswordInput } from "./password-input";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, USER_NAME_MAX_LENGTH } from "../types";
+import { BrandLogo } from "@/components/brand/brand-logo";
 
 type Mode = "login" | "register";
 
@@ -92,17 +93,11 @@ export function AuthPage({ expired = false, onAuthenticated }: AuthPageProps) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center gap-6 px-4 py-10">
       <div className="flex items-center gap-2.5">
-        <svg viewBox="0 0 32 32" aria-hidden="true" className="size-6">
-          <circle cx="16" cy="16" r="5" className="fill-primary" />
-          <circle cx="16" cy="16" r="10" className="fill-none stroke-primary/50" strokeWidth="2" />
-        </svg>
-        <span translate="no" className="text-base font-semibold tracking-tight">
-          Octopus
-        </span>
+        <BrandLogo />
       </div>
 
       <div className="flex flex-col gap-1">
-        <h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+        <h1 className="font-display text-xl font-semibold tracking-tight">{title}</h1>
         <p className="text-sm text-muted-foreground">
           {isRegister
             ? "Só e-mails autorizados pelo administrador podem criar conta."

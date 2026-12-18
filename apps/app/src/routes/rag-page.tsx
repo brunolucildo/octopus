@@ -5,7 +5,6 @@ import { FileSourcesUploader } from "@/features/rag/components/file-sources-uplo
 import { SearchPanel } from "@/features/rag/components/search-panel";
 import { SourcesList } from "@/features/rag/components/sources-list";
 import { TextSourceForm } from "@/features/rag/components/text-source-form";
-import { MascotToggle } from "@/features/mascot/components/mascot-toggle";
 import { useSourcesQuery } from "@/features/rag/hooks";
 
 function Section({
@@ -20,7 +19,7 @@ function Section({
   return (
     <section className="flex flex-col gap-4">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+        <h2 className="font-display text-xl font-semibold tracking-tight">{title}</h2>
         {description && (
           <p className="mt-1 max-w-prose text-sm text-muted-foreground">{description}</p>
         )}
@@ -43,9 +42,7 @@ export function RagPage() {
       >
         Ir para o conteúdo
       </a>
-      <AppHeader>
-        <MascotToggle />
-      </AppHeader>
+      <AppHeader />
 
       <main
         id="conteudo"
@@ -53,7 +50,7 @@ export function RagPage() {
         className="mx-auto flex w-full max-w-5xl flex-col gap-10 px-4 pt-8 pb-20 outline-none sm:px-6 sm:pt-10 sm:pb-20"
       >
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-balance">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-balance">
             Base de conhecimento
           </h1>
           <p className="mt-1 max-w-prose text-muted-foreground">

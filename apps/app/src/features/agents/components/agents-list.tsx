@@ -48,7 +48,7 @@ export function AgentsList({ query, onSelect, onCreate }: AgentsListProps) {
     return (
       <div className="flex flex-col items-start gap-4 rounded-lg border border-dashed px-6 py-10">
         <div className="max-w-md">
-          <h2 className="text-lg font-semibold text-balance">Nenhum agente criado ainda</h2>
+          <h2 className="font-display text-lg font-semibold text-balance">Nenhum agente criado ainda</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             Crie o primeiro para definir as instruções, o modelo e o trigger que o dispara.
           </p>

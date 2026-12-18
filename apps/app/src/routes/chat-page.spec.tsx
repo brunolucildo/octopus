@@ -105,19 +105,44 @@ describe("rotas /agents e /chat (R1–R3)", () => {
 
     expect(window.location.pathname).toBe("/chat");
     expect(document.title).toBe("Chat · Octopus");
-    expect(screen.queryByRole("navigation", { name: "Principal" })).not.toBeInTheDocument();
+    const chatNav = screen.getByRole("navigation", { name: "Principal" });
+    expect(within(chatNav).getByRole("link", { name: "Chat" })).toHaveAttribute("aria-current", "page");
     expect(input()).toBeInTheDocument();
   });
 
-  it("“Voltar” leva a /agents sem recarregar e o foco vai para o conteúdo", async () => {
+  it("o cabeçalho do chat leva a /agents sem recarregar e o foco vai para o conteúdo", async () => {
     installFakeApi();
     const user = userEvent.setup();
     openChat();
 
-    await user.click(screen.getByRole("link", { name: "Voltar" }));
+    const nav = screen.getByRole("navigation", { name: "Principal" });
+    await user.click(within(nav).getByRole("link", { name: "Agentes" }));
 
     expect(window.location.pathname).toBe("/agents");
     await waitFor(() => expect(document.activeElement?.id).toBe("conteudo"));
+  });
+});
+
+describe("cabeçalho padrão (spec 0020, R16)", () => {
+  it("é igual em todas as páginas: mesmos links e botões, na mesma ordem", () => {
+    installFakeApi();
+    const controls = (path: string) => {
+      window.history.replaceState(null, "", path);
+      const { unmount } = renderApp();
+      const banner = screen.getByRole("banner");
+      const names = [
+        ...within(banner).getAllByRole("link"),
+        ...within(banner).getAllByRole("button"),
+      ].map((element) => element.textContent?.trim() || element.getAttribute("aria-label"));
+      unmount();
+      return names;
+    };
+
+    const agents = controls("/agents");
+    expect(agents).toContain("Chat");
+    for (const path of ["/chat", "/rag", "/conta", "/nao-existe"]) {
+      expect(controls(path), path).toEqual(agents);
+    }
   });
 });
 

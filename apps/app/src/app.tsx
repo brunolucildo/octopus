@@ -32,7 +32,10 @@ export function App() {
       firstRender.current = false;
       return;
     }
-    document.getElementById("conteudo")?.focus();
+    // Nova página começa no topo, com o cabeçalho à vista; o foco vai ao conteúdo sem rolar a janela
+    // (sem `preventScroll`, focar um `main` mais alto que a tela rolava a página para baixo do cabeçalho).
+    document.documentElement.scrollTop = 0;
+    document.getElementById("conteudo")?.focus({ preventScroll: true });
   }, [pathname]);
 
   if (pathname === "/") return null;

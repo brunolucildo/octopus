@@ -107,7 +107,7 @@ export function AllowedToolsField({
                       {tool.sensitive && (
                         <span
                           translate="yes"
-                          className="ml-2 font-sans text-xs text-amber-700 dark:text-amber-400"
+                          className="ml-2 font-sans text-xs text-warning"
                         >
                           sensível
                         </span>
@@ -127,7 +127,7 @@ export function AllowedToolsField({
       {catalog.some((tool) => tool.sensitive && selected.includes(tool.id)) && (
         <p
           role="note"
-          className="rounded-md border border-amber-500/50 bg-amber-500/10 px-3 py-2 text-sm"
+          className="rounded-md border border-warning/50 bg-warning/10 px-3 py-2 text-sm"
         >
           Executa comandos no servidor. Só use com a allowlist revisada.
         </p>
