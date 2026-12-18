@@ -32,6 +32,8 @@ Paleta "Fundo do mar" (spec 0020; nomes, contraste e regras em `BRAND.md`). O te
 | `warning` | `#f0b54a` | aviso (ex.: tool sensível) |
 | `success` | `#4fd18b` | sucesso |
 
+Na cena 3D (spec 0018) as cores vêm dos mesmos tokens, lidos das variáveis CSS em tempo de execução (`features/visualization/scene-colors.ts`, mapa `STATE_TOKEN`): nada de hex no código do Three.js.
+
 Cada cor de fundo tem o seu `*-foreground`. Raio base `0.5rem` (`--radius`). Regra: usar o token, não o hex nem a paleta crua do Tailwind (`amber-*`, `green-*`…), e não criar cor nova para a mesma decisão.
 
 ## Tipografia

@@ -1,7 +1,8 @@
+import type { LatestRun, LatestRunsReader } from './../../src/modules/agents/application/ports/latest-runs-reader.js';
 import type { RunsRepository } from './../../src/modules/agents/application/ports/runs.repository.js';
 import type { NewRun, Run, RunSummary } from './../../src/modules/agents/domain/run.js';
 
-export class InMemoryRunsRepository implements RunsRepository {
+export class InMemoryRunsRepository implements RunsRepository, LatestRunsReader {
   items: Run[] = [];
 
   async create(run: NewRun): Promise<Run> {
@@ -30,5 +31,14 @@ export class InMemoryRunsRepository implements RunsRepository {
 
   async findAwaitingApproval(): Promise<RunSummary[]> {
     return this.items.filter((run) => run.status === 'awaiting_approval');
+  }
+
+  async findLatestPerAgent(): Promise<LatestRun[]> {
+    const latest = new Map<string, Run>();
+    for (const run of this.items) {
+      const current = latest.get(run.agentId);
+      if (current === undefined || run.startedAt.getTime() > current.startedAt.getTime()) latest.set(run.agentId, run);
+    }
+    return [...latest.values()].map(({ steps, ...run }) => ({ run, lastStep: steps.at(-1) ?? null }));
   }
 }

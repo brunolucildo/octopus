@@ -17,6 +17,7 @@ import { finalAnswerModel } from './support/fake-reasoning-model.js';
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
 import { InMemoryMemoriesRepository } from './support/in-memory-memories.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 describe('Segurança e limites (e2e, spec 0014)', () => {
   let app: INestApplication<App>;
@@ -46,6 +47,7 @@ describe('Segurança e limites (e2e, spec 0014)', () => {
       )
       .compile();
     app = moduleFixture.createNestApplication();
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
   }

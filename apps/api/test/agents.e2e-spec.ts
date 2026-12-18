@@ -8,6 +8,7 @@ import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/age
 import { RUNS_REPOSITORY } from './../src/modules/agents/application/ports/runs.repository.js';
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 describe('Agents (e2e)', () => {
   let app: INestApplication<App>;
@@ -26,6 +27,8 @@ describe('Agents (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
   });

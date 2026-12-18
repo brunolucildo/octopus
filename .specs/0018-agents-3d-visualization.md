@@ -3,7 +3,7 @@
 > Spec executável. Preencha todas as seções; `TODO` é lacuna, não requisito.
 > Use `create-spec` para criar, `refine-spec` para auditar e `implement-me` para executar.
 
-- **Status:** pronta
+- **Status:** concluída
 - **Slug:** agents-3d-visualization
 - **Data:** 2026-12-17
 - **Atualizado em:** 2026-12-17
@@ -88,24 +88,24 @@ O pedido é criar uma visualização 3D full screen para dar percepção imediat
 
 ## 6. Acceptance Criteria
 
-- [ ] Given operador autenticado, When acessa `/visualization` pela UI de Agentes, Then a rota abre em viewport cheia e há controle visível para voltar.
-- [ ] Given a cena aberta, When a página carrega, Then é feita uma chamada para o endpoint de estado da visualização e cada agente retornado aparece na visualização com nome.
-- [ ] Given agente sem último run e ativo, When renderizado no estado base, Then seu estado é `idle` e reasoning é “—” (ou equivalente vazio).
-- [ ] Given agente inativo, When renderizado, Then seu estado é `inactive`.
-- [ ] Given um run iniciado para um agente (manual, cron, webhook, github ou encadeado), When o evento `run.started` (ou equivalente) chega, Then o agente correspondente muda para `running` sem refresh.
-- [ ] Given um run em andamento com passos, When um evento `run.step` chega com `thought`/decisão, Then o reasoning exibido muda para o conteúdo mais recente daquele agente.
-- [ ] Given um run que pede aprovação, When o evento `run.awaiting_approval` chega, Then o estado muda para `awaiting_approval`.
-- [ ] Given um run terminal, When o evento `run.completed`/`run.failed` chega, Then o estado muda para `completed` ou `failed` conforme o desfecho.
-- [ ] Given dois agentes diferentes, When eventos chegam para `agentId` distintos, Then apenas o agente do evento é atualizado.
-- [ ] Given usuário não autenticado, When tenta conectar ao WS de telemetria, Then não recebe eventos.
-- [ ] Given evento WS válido, When inspecionado, Then contém ao menos `agentId`, `type`, `occurredAt` e payload compatível com o tipo.
-- [ ] Given um agente na cena, When o operador clica nele, Then abre painel com nome, descrição, status, estado em tempo real, modelo, trigger, tools permitidas, reasoning atual, resumo do último run e ação para abrir detalhes existentes.
-- [ ] Given ação “Abrir detalhes do agente”, When acionada, Then o app navega para `/?agentId=<id>` e o detalhe do agente abre automaticamente.
-- [ ] Given ausência de agentes, When o estado da visualização retorna vazio, Then a cena mostra estado vazio com orientação.
-- [ ] Given falha ao buscar estado da visualização, When a requisição falha, Then a cena mostra erro e permite tentar novamente.
-- [ ] Given perda de conexão WS, When a cena está aberta, Then a UI indica desconexão/reconexão; Given reconexão, Then o cliente refaz a carga base e retoma atualizações.
-- [ ] Given ambiente sem WebGL, When a cena abre, Then aparece fallback claro com caminho de volta para a lista.
-- [ ] Given payload de telemetria/estado, When inspecionado em teste, Then não inclui segredos/credenciais e campos textuais sensíveis seguem redaction/truncamento.
+- [x] Given operador autenticado, When acessa `/visualization` pela UI de Agentes, Then a rota abre em viewport cheia e há controle visível para voltar.
+- [x] Given a cena aberta, When a página carrega, Then é feita uma chamada para o endpoint de estado da visualização e cada agente retornado aparece na visualização com nome.
+- [x] Given agente sem último run e ativo, When renderizado no estado base, Then seu estado é `idle` e reasoning é “—” (ou equivalente vazio).
+- [x] Given agente inativo, When renderizado, Then seu estado é `inactive`.
+- [x] Given um run iniciado para um agente (manual, cron, webhook, github ou encadeado), When o evento `run.started` (ou equivalente) chega, Then o agente correspondente muda para `running` sem refresh.
+- [x] Given um run em andamento com passos, When um evento `run.step` chega com `thought`/decisão, Then o reasoning exibido muda para o conteúdo mais recente daquele agente.
+- [x] Given um run que pede aprovação, When o evento `run.awaiting_approval` chega, Then o estado muda para `awaiting_approval`.
+- [x] Given um run terminal, When o evento `run.completed`/`run.failed` chega, Then o estado muda para `completed` ou `failed` conforme o desfecho.
+- [x] Given dois agentes diferentes, When eventos chegam para `agentId` distintos, Then apenas o agente do evento é atualizado.
+- [x] Given usuário não autenticado, When tenta conectar ao WS de telemetria, Then não recebe eventos.
+- [x] Given evento WS válido, When inspecionado, Then contém ao menos `agentId`, `type`, `occurredAt` e payload compatível com o tipo.
+- [x] Given um agente na cena, When o operador clica nele, Then abre painel com nome, descrição, status, estado em tempo real, modelo, trigger, tools permitidas, reasoning atual, resumo do último run e ação para abrir detalhes existentes.
+- [x] Given ação “Abrir detalhes do agente”, When acionada, Then o app navega para `/?agentId=<id>` e o detalhe do agente abre automaticamente.
+- [x] Given ausência de agentes, When o estado da visualização retorna vazio, Then a cena mostra estado vazio com orientação.
+- [x] Given falha ao buscar estado da visualização, When a requisição falha, Then a cena mostra erro e permite tentar novamente.
+- [x] Given perda de conexão WS, When a cena está aberta, Then a UI indica desconexão/reconexão; Given reconexão, Then o cliente refaz a carga base e retoma atualizações.
+- [x] Given ambiente sem WebGL, When a cena abre, Then aparece fallback claro com caminho de volta para a lista.
+- [x] Given payload de telemetria/estado, When inspecionado em teste, Then não inclui segredos/credenciais e campos textuais sensíveis seguem redaction/truncamento.
 
 ## 7. O que fazer
 
@@ -168,7 +168,10 @@ Como validar que a spec foi atendida:
 | Premissa (refinamento): “Abrir detalhes do agente” navega para `/?agentId=<id>` e a tela de Agentes abre o detalhe automaticamente (confirmado 2A). | Navegação/UX. | Não | Produto/Frontend |
 | Premissa (refinamento): uma conexão WS autenticada; servidor publica eventos para clientes autenticados e cada evento traz `agentId` (cliente filtra) (confirmado 3A). | Contrato WS. | Não | Engenharia |
 | Premissa (refinamento): envelope mínimo `{agentId,type,occurredAt,runId?,payload}` e tipos mínimos `run.started|run.step|run.awaiting_approval|run.completed|run.failed` (confirmado 4A). | Testabilidade. | Não | Engenharia |
-| Pergunta: o nome final do item de menu/rota deve ser “Visualização 3D”, “Octopus 3D” ou outro? | Copy/UX. | Não | Produto/Design |
+| Pergunta: o nome final do item de menu/rota deve ser “Visualização 3D”, “Octopus 3D” ou outro? **Decidido na implementação (reversível):** item "3D" no menu do cabeçalho comum, com nome acessível "Visualização 3D" (cabe na linha do menu em 375 px); título da página "Visualização 3D". | Copy/UX. | Não | Produto/Design |
+| Premissa (implementação): a cena mantém o `AppHeader` comum (regra da spec 0020: cabeçalho igual em todas as páginas) e ocupa toda a área abaixo dele, sem rolagem; o "voltar" é o item Agentes do menu e o link "Voltar para a lista de agentes" sobre a cena. | Leitura de "viewport inteira" (R1). | Não | Owner |
+| Premissa (implementação): endpoint `GET /agents/visualization-state` e WebSocket em `ws(s)://<api>/agents/telemetry` (mesma porta da API); sem sessão fecha com `4401`, origem fora do `CORS_ORIGINS` com `4403` (ADR 0022). | Contrato. | Não | Engenharia |
+| Limite conhecido: os triggers `cron` e `webhook` ainda não disparam runs sozinhos (só manual, encadeado, GitHub e chat existem como origem); quando existirem, passam pelo mesmo `RunExecutor` e já publicam telemetria. O hub é em memória: com várias instâncias da API, cada uma só vê os próprios runs. | R11. | Não | Engenharia |
 
 ## 12. Refinamento
 
@@ -176,4 +179,5 @@ Como validar que a spec foi atendida:
 | ---------- | ----------- | ------ |
 | 2026-12-17 | Spec criada (rascunho) a partir do prompt e quiz de confirmação. | Definir escopo, contrato de telemetria e aceite antes de planejar/implementar. |
 | 2026-12-17 | Refinada: adicionados endpoint de estado da visualização (R3), contrato/envelope WS (R9/R10), reconciliação pós-reconexão (R16), deep-link `/?agentId=` (R14), acessibilidade básica (R18), esclarecimentos de viewport/fallback e premissas de refinamento. | Remover ambiguidades bloqueantes (estado inicial/reconciliação/contrato WS/navegação) sem alterar escopo. |
+| 2026-12-17 | Implementada (`implement-me`): telemetria no `RunExecutor` + hub em memória, `GET /agents/visualization-state`, WebSocket `/agents/telemetry` autenticado, rota `/visualization` com Three.js, painel e deep-link `/?agentId=`; decisões de copy, cabeçalho e contrato registradas nas premissas; ADR 0022. | Execução da spec. |
 | 2026-12-17 | R4 e premissas passam a usar a identidade da spec 0020 (conceito "Núcleo e braços", tokens da paleta "Fundo do mar" por estado, tipografia); 0020 antes da parte visual. | Pedido do owner: anotar na 0018 a identidade criada na 0020. |

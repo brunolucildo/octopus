@@ -1,13 +1,21 @@
 import { Plus } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { AppHeader } from "@/components/app-header";
 import { Button } from "@/components/ui/button";
 import { AgentDetailSheet } from "@/features/agents/components/agent-detail-sheet";
 import { AgentFormSheet, type FormMode } from "@/features/agents/components/agent-form-sheet";
 import { AgentsList } from "@/features/agents/components/agents-list";
 import { useAgentsQuery } from "@/features/agents/hooks";
+import { AGENTS_PATH } from "@/lib/router";
 
 type PanelView = "closed" | "detail" | "form";
+
+/** `?agentId=` da URL (deep-link da visualização 3D, spec 0018 R14), lido uma vez ao abrir a tela. */
+function readAgentIdParam(): string | null {
+  const value = new URLSearchParams(window.location.search).get("agentId");
+  return value === null || value.trim() === "" ? null : value;
+}
 
 export function AgentsPage() {
   const query = useAgentsQuery();
@@ -16,6 +24,21 @@ export function AgentsPage() {
   const [formMode, setFormMode] = useState<FormMode>("create");
   // O Radix só devolve o foco a um `Trigger`; como os painéis abrem por estado, guardamos quem os abriu.
   const openerRef = useRef<HTMLElement | null>(null);
+  const [deepLinkId, setDeepLinkId] = useState(readAgentIdParam);
+
+  // Abre o detalhe do agente do deep-link assim que a lista chega; agente que não existe só gera um aviso.
+  useEffect(() => {
+    if (deepLinkId === null || query.data === undefined) return;
+    setDeepLinkId(null);
+    // Tira a query da URL: recarregar a página não reabre o painel.
+    window.history.replaceState(null, "", `${AGENTS_PATH}${window.location.hash}`);
+    if (query.data.some((agent) => agent.id === deepLinkId)) {
+      setSelectedId(deepLinkId);
+      setView("detail");
+    } else {
+      toast.info("O agente do link não foi encontrado. Ele pode ter sido removido.");
+    }
+  }, [deepLinkId, query.data]);
 
   function rememberOpener() {
     if (view === "closed") {

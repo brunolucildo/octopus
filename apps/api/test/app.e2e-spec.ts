@@ -6,6 +6,7 @@ import { AppModule } from './../src/app.module.js';
 import { withTestAuth } from './support/auth.js';
 import { RUNS_REPOSITORY } from './../src/modules/agents/application/ports/runs.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 describe('AppController (e2e)', () => {
   let app: INestApplication<App>;
@@ -20,6 +21,8 @@ describe('AppController (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+
+    useTestWebSockets(app);
     await app.init();
   });
 

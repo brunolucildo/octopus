@@ -22,6 +22,7 @@ import { InMemoryCacheLayer, InMemoryEpochStore } from './support/in-memory-cach
 import { InMemoryMemoriesRepository } from './support/in-memory-memories.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
 import { FakeEmbeddingProvider, InMemoryVectorStore } from './support/rag-fakes.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 const SECRET_PROMPT = 'PROMPT-SIGILOSO-DO-CLIENTE';
 
@@ -92,6 +93,8 @@ describe('Cache de duas camadas dos agentes (e2e)', () => {
       .compile();
 
     app = moduleFixture.createNestApplication();
+
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
     registry = moduleFixture.get<ToolRegistry>(TOOL_REGISTRY);

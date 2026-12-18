@@ -24,6 +24,7 @@ import { finalAnswerModel } from './support/fake-reasoning-model.js';
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
 import { InMemoryMemoriesRepository } from './support/in-memory-memories.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 type SseEvent = { event: string; data: Record<string, unknown> };
 
@@ -108,6 +109,7 @@ describe('Chat com roteamento Jev (e2e, spec 0019)', () => {
       )
       .compile();
     app = moduleFixture.createNestApplication();
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     await app.init();
   }

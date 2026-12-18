@@ -12,6 +12,7 @@ import { SignupAllowlist } from './../src/modules/auth/domain/signup-allowlist.j
 import { ScryptPasswordHasher } from './../src/modules/auth/infrastructure/scrypt-password-hasher.js';
 import { InMemoryUsersRepository, InMemorySessionsRepository } from './support/auth.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
+import { useTestWebSockets } from './support/websocket.js';
 
 const PASSWORD = 'senha-de-teste-123';
 const HOUR = 3_600_000;
@@ -56,6 +57,7 @@ describe('Autenticação (e2e)', () => {
       .useValue(new InMemoryRunsRepository())
       .compile();
     app = moduleFixture.createNestApplication();
+    useTestWebSockets(app);
     app.useGlobalPipes(new StandardSchemaValidationPipe());
     // Permite simular IPs diferentes com X-Forwarded-For.
     (app.getHttpAdapter().getInstance() as { set(name: string, value: unknown): void }).set('trust proxy', true);

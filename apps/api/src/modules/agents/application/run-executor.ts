@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
 import type { Agent } from '../domain/agent.js';
 import { interruptPendingRun } from '../domain/approval.js';
 import { RunNotAwaitingApprovalError } from '../domain/errors.js';
@@ -9,6 +9,9 @@ import { inputBlockedMessage } from '../domain/guardrails/messages.js';
 import { redactSecrets } from '../domain/run-failure.js';
 import { RUN_LIMITS, type RunLimits } from '../domain/run-limits.js';
 import type { RunOutcome, TransitionEvent } from '../domain/run-trace.js';
+import { reasoningOf, type RunTelemetryEvent } from '../domain/visualization.js';
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 import {
   EMPTY_USAGE,
   RUN_CHAIN_MAX_DEPTH,
@@ -33,6 +36,7 @@ import { TOOL_ACCESS_POLICY } from './ports/tool-access-policy.js';
 import type { ToolAccessPolicy } from './ports/tool-access-policy.js';
 import { TOOL_REGISTRY } from './ports/tool-registry.js';
 import type { ToolRegistry } from './ports/tool-registry.js';
+import { NO_RUN_TELEMETRY, RUN_TELEMETRY, type RunTelemetry } from './ports/run-telemetry.js';
 import { RunLimiter, type RunKind, type RunSlot } from './run-limiter.js';
 import { RunSession, type SessionSegment } from './run-session.js';
 
@@ -80,6 +84,10 @@ export class RunExecutor {
     private readonly limiter: RunLimiter,
     @Inject(RUN_LIMITS)
     private readonly limits: RunLimits,
+    // Telemetria da visualização (spec 0018); sem ela (testes), nada é publicado.
+    @Optional()
+    @Inject(RUN_TELEMETRY)
+    private readonly telemetry: RunTelemetry = NO_RUN_TELEMETRY,
   ) {}
 
   /** Espera os encadeamentos em andamento terminarem (testes e encerramento ordenado). */
@@ -158,7 +166,8 @@ export class RunExecutor {
 
     // Retrato da memória hard, lido antes do loop e do tempo limite: falha de leitura é falha de repositório (500).
     const memories = await this.loadMemories(runId, agent);
-    const session = new RunSession({
+    this.publishStarted(agent.id, runId, origin.origin, false);
+    const session: RunSession = new RunSession({
       loop: this.loop,
       agent,
       goal: input,
@@ -172,7 +181,10 @@ export class RunExecutor {
       timeoutMs: this.limits.timeoutMs,
       depth,
       ...(model !== undefined ? { model } : {}),
-      onTransition: (event, activeMs) => this.logTransition(runId, agent.id, event, activeMs),
+      onTransition: (event, activeMs) => {
+        this.logTransition(runId, agent.id, event, activeMs);
+        if (event.from === 'reasoning') this.publishStep(agent.id, runId, session);
+      },
     });
     const context: RunContext = { runId, agent, input, ...origin, userId, startedAt, depth, chain, session };
     return this.settle(context, await session.start(), 'create');
@@ -199,7 +211,7 @@ export class RunExecutor {
   ): Promise<Run> {
     // Segredo é gravado já redigido; nos demais casos o texto não é guardado.
     const stored = gate.rule === 'secret_in_input' ? redactSecrets(input) : BLOCKED_INPUT_PLACEHOLDER;
-    return this.runsRepository.create({
+    return this.createAndPublish({
       id: runId,
       agentId: agent.id,
       ...origin,
@@ -226,6 +238,7 @@ export class RunExecutor {
   async resume(pending: PendingRun, decision: ApprovalDecision): Promise<Run> {
     // Retomar reocupa a vaga de execução sem recusar: o run já foi aceito e aprovado.
     const slot = this.limiter.acquireForResume(pending.userId);
+    if (decision.type === 'approved') this.publishStarted(pending.agent.id, pending.runId, pending.origin, true);
     try {
       return await this.settle(pending, await pending.session.resume(decision), 'update');
     } finally {
@@ -256,6 +269,7 @@ export class RunExecutor {
       if (run?.status !== 'awaiting_approval') return false;
       const saved = await this.runsRepository.update(interruptPendingRun(run, new Date()));
       if (saved === null) return false;
+      this.publishFinished(saved);
       const step = run.steps.at(-1);
       const proposed = (step?.toolCalls ?? []).filter(
         (call) => !step?.observations.some((observation) => observation.toolCallId === call.id),
@@ -295,6 +309,7 @@ export class RunExecutor {
     if (segment.kind === 'finished') {
       const saved = await persist(this.buildRun(context, segment.outcome));
       if (saved === null) throw new RunNotAwaitingApprovalError();
+      this.publishFinished(saved);
       this.scheduleChain(context.agent, saved, context.depth, context.userId, {
         tokens: context.chain.tokens + totalTokens(saved.usageTotal),
         activeMs: context.chain.activeMs + saved.durationMs,
@@ -315,6 +330,15 @@ export class RunExecutor {
       throw new RunNotAwaitingApprovalError();
     }
 
+    this.publish({
+      agentId: saved.agentId,
+      type: 'run.awaiting_approval',
+      runId: saved.id,
+      payload: {
+        iteration: segment.proposal.iteration,
+        toolIds: segment.proposal.toolCalls.map((call) => call.toolId),
+      },
+    });
     const requestedAt = context.session.trace.steps.at(-1)?.approval?.requestedAt ?? new Date();
     this.pendingApprovals.register({ ...context, proposal: segment.proposal, requestedAt }, (runId) => {
       void this.expire(runId);
@@ -446,7 +470,7 @@ export class RunExecutor {
     stopReason: StopReason,
     userId: string | null,
   ): Promise<void> {
-    await this.runsRepository.create({
+    await this.createAndPublish({
       id: randomUUID(),
       agentId: target.id,
       ...origin,
@@ -467,6 +491,53 @@ export class RunExecutor {
       startedByUserId: userId,
       steps: [],
     });
+  }
+
+  /** Grava um run que já nasce terminado (encadeado barrado ou ignorado) e avisa a visualização. */
+  private async createAndPublish(run: Run): Promise<Run> {
+    const saved = await this.runsRepository.create(run);
+    this.publishFinished(saved);
+    return saved;
+  }
+
+  private publishStarted(agentId: string, runId: string, origin: Run['origin'], resumed: boolean): void {
+    this.publish({ agentId, type: 'run.started', runId, payload: { origin, resumed } });
+  }
+
+  /** Passo que acabou de decidir: só a decisão, os ids das tools e o texto do passo (já redigido e cortado). */
+  private publishStep(agentId: string, runId: string, session: RunSession): void {
+    const step = session.trace.steps.at(-1);
+    if (step === undefined) return;
+    this.publish({
+      agentId,
+      type: 'run.step',
+      runId,
+      payload: {
+        iteration: step.iteration,
+        decision: step.decision,
+        reasoning: reasoningOf(step),
+        toolIds: step.toolCalls.map((call) => call.toolId),
+      },
+    });
+  }
+
+  /** Desfecho gravado: só duração, passos e motivo; nunca a saída nem a mensagem de erro. */
+  private publishFinished(run: Run): void {
+    if (run.status === 'awaiting_approval') return;
+    this.publish({
+      agentId: run.agentId,
+      type: run.status === 'completed' ? 'run.completed' : 'run.failed',
+      runId: run.id,
+      payload: { durationMs: run.durationMs, iterations: run.iterations, stopReason: run.stopReason },
+    });
+  }
+
+  private publish(event: DistributiveOmit<RunTelemetryEvent, 'occurredAt'>): void {
+    try {
+      this.telemetry.publish({ ...event, occurredAt: new Date().toISOString() } as RunTelemetryEvent);
+    } catch {
+      // A telemetria é observacional: nunca muda o desfecho do run.
+    }
   }
 
   /**

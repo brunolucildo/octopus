@@ -5,11 +5,13 @@ import { AgentsPage } from "@/routes/agents-page";
 import { ChatPage } from "@/routes/chat-page";
 import { NotFoundPage } from "@/routes/not-found-page";
 import { RagPage } from "@/routes/rag-page";
+import { VisualizationPage } from "@/routes/visualization-page";
 
 const TITLES: Readonly<Record<string, string>> = {
   "/agents": "Agentes",
   "/chat": "Chat",
   "/rag": "Base de conhecimento",
+  "/visualization": "Visualização 3D",
   "/conta": "Minha conta",
 };
 
@@ -42,6 +44,7 @@ export function App() {
   if (pathname === "/agents") return <AgentsPage />;
   if (pathname === "/chat") return <ChatPage />;
   if (pathname === "/rag") return <RagPage />;
+  if (pathname === "/visualization") return <VisualizationPage />;
   if (pathname === "/conta") return <AccountPage />;
   return <NotFoundPage />;
 }

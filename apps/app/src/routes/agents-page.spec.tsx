@@ -1245,3 +1245,28 @@ describe("AgentsPage — passos do run", () => {
     expect(api.calls.some((call) => /\/runs\/[^/]+$/.test(call.path))).toBe(false);
   });
 });
+
+describe("AgentsPage — deep-link da visualização 3D (spec 0018, R14)", () => {
+  afterEach(() => {
+    window.history.replaceState(null, "", "/");
+  });
+
+  it("?agentId= abre o detalhe do agente e sai da URL", async () => {
+    window.history.replaceState(null, "", `/agents?agentId=${suporte.id}`);
+    installFakeApi([suporte, resumo]);
+    renderPage();
+
+    expect(await screen.findByRole("dialog", { name: "Suporte N1" })).toBeInTheDocument();
+    expect(window.location.search).toBe("");
+  });
+
+  it("agente inexistente: a lista carrega e aparece um aviso que não bloqueia", async () => {
+    window.history.replaceState(null, "", "/agents?agentId=nao-existe");
+    installFakeApi([suporte]);
+    renderPage({ withToaster: true });
+
+    expect(await screen.findByText(/agente do link não foi encontrado/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Suporte N1/ })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
