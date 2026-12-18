@@ -8,16 +8,20 @@ import { AGENTS_REPOSITORY } from './../src/modules/agents/application/ports/age
 import { RUNS_REPOSITORY } from './../src/modules/agents/application/ports/runs.repository.js';
 import type { Agent } from './../src/modules/agents/domain/agent.js';
 import { toAgentResponse } from './../src/modules/agents/interface/http/agent.response.js';
+import { API_KEYS_REPOSITORY } from './../src/modules/auth/application/ports/api-keys.repository.js';
+import { API_KEY_TOKENS } from './../src/modules/auth/application/ports/api-key-tokens.js';
 import { SESSIONS_REPOSITORY } from './../src/modules/auth/application/ports/sessions.repository.js';
 import { USERS_REPOSITORY } from './../src/modules/auth/application/ports/users.repository.js';
-import { InMemorySessionsRepository, InMemoryUsersRepository } from './support/auth.js';
+import { CryptoApiKeyTokens } from './../src/modules/auth/infrastructure/crypto-api-key-tokens.js';
+import { InMemorySessionsRepository, InMemoryUsersRepository, TEST_USER } from './support/auth.js';
+import { InMemoryApiKeysRepository } from './support/in-memory-api-keys.repository.js';
 import { InMemoryAgentsRepository } from './support/in-memory-agents.repository.js';
 import { InMemoryRunsRepository } from './support/in-memory-runs.repository.js';
 
 /**
- * E2E do servidor MCP (spec 0016): JSON-RPC por HTTP, **sem cookie de sessão** e com o guard global ativo
- * (não usa `withTestAuth`), porque é justamente isso que R2 e R11 precisam provar. O helper em memória do
- * `@nestjs/mcp/testing` não serve: ele não passa pelos guards da rota.
+ * E2E do servidor MCP (spec 0016/0017): JSON-RPC por HTTP com `Authorization: Bearer <api-key>`,
+ * sem cookie de sessão e com o guard global ativo (não usa `withTestAuth`). A key representa a conta
+ * dona e autentica somente o MCP. O helper do `@nestjs/mcp/testing` não serve: não passa pelos guards.
  */
 
 const SECRET_TEXT = 'instrucoes-confidenciais-do-agente';
@@ -51,11 +55,36 @@ async function buildApp(repo: InMemoryAgentsRepository, runs = new InMemoryRunsR
   vi.stubEnv('MCP_ENABLED', 'true');
   // Importado depois da flag: o módulo MCP lê o ambiente ao ser montado.
   const { AppModule } = await import('./../src/app.module.js');
+  const users = new InMemoryUsersRepository();
+  users.users.set(TEST_USER.id, {
+    id: TEST_USER.id,
+    email: TEST_USER.email,
+    name: TEST_USER.name,
+    passwordHash: 'hash',
+    createdAt: new Date(),
+  });
+  const tokens = new CryptoApiKeyTokens();
+  const issued = tokens.generate();
+  const apiKeys = new InMemoryApiKeysRepository();
+  await apiKeys.create({
+    id: '00000000-0000-4000-8000-0000000000bb',
+    userId: TEST_USER.id,
+    name: 'MCP e2e',
+    prefix: issued.prefix,
+    secretHash: issued.secretHash,
+    createdAt: new Date(),
+    revokedAt: null,
+    lastUsedAt: null,
+  });
   const moduleFixture = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(USERS_REPOSITORY)
-    .useValue(new InMemoryUsersRepository())
+    .useValue(users)
     .overrideProvider(SESSIONS_REPOSITORY)
     .useValue(new InMemorySessionsRepository())
+    .overrideProvider(API_KEYS_REPOSITORY)
+    .useValue(apiKeys)
+    .overrideProvider(API_KEY_TOKENS)
+    .useValue(tokens)
     .overrideProvider(RUNS_REPOSITORY)
     .useValue(runs)
     .overrideProvider(AGENTS_REPOSITORY)
@@ -64,15 +93,16 @@ async function buildApp(repo: InMemoryAgentsRepository, runs = new InMemoryRunsR
   const app = moduleFixture.createNestApplication<NestExpressApplication>();
   configureApp(app);
   await app.init();
-  return app;
+  return { app, secret: issued.secret };
 }
 
-function rpcClient(app: NestExpressApplication) {
+function rpcClient(app: NestExpressApplication, secret: string) {
   const post = (body: unknown) =>
     request(app.getHttpServer())
       .post('/mcp')
       .set('Accept', 'application/json, text/event-stream')
       .set('Content-Type', 'application/json')
+      .set('Authorization', `Bearer ${secret}`)
       .send(body as object);
 
   const call = async (method: string, params: Record<string, unknown> = {}) => {
@@ -108,8 +138,9 @@ describe('MCP (e2e)', () => {
     ];
     repo = new InMemoryAgentsRepository();
     runs = new InMemoryRunsRepository();
-    app = await buildApp(repo, runs);
-    client = rpcClient(app);
+    const built = await buildApp(repo, runs);
+    app = built.app;
+    client = rpcClient(app, built.secret);
   });
 
   afterAll(async () => {
@@ -121,12 +152,13 @@ describe('MCP (e2e)', () => {
   const everythingLogged = () => JSON.stringify(logged.flatMap((spy) => spy.mock.calls));
 
   describe('endpoint', () => {
-    it('R11: ao subir com a flag ligada avisa que o endpoint está sem autenticação', () => {
+    it('R11: ao subir com a flag ligada avisa que o endpoint exige API key Bearer', () => {
       const messages = warn.mock.calls.map((call) => String(call[0]));
-      expect(messages.some((message) => message.includes('SEM autenticação'))).toBe(true);
+      expect(messages.some((message) => message.includes('Authorization: Bearer'))).toBe(true);
+      expect(messages.some((message) => message.includes('SEM autenticação'))).toBe(false);
     });
 
-    it('R2: initialize responde sem cookie de sessão', async () => {
+    it('R2: initialize responde com Bearer da key, sem cookie de sessão', async () => {
       const { status, body } = await client.call('initialize', {
         protocolVersion: '2025-06-18',
         capabilities: {},
@@ -406,6 +438,7 @@ describe('MCP (e2e)', () => {
 
 describe('MCP com falha inesperada do banco (e2e, R8)', () => {
   let app: NestExpressApplication;
+  let failingClient: ReturnType<typeof rpcClient>;
   let error: MockInstance<Logger['error']>;
   let all: MockInstance<Logger['log']>[];
 
@@ -413,7 +446,9 @@ describe('MCP com falha inesperada do banco (e2e, R8)', () => {
     error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
     all = [vi.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined), error];
     vi.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
-    app = await buildApp(new FailingAgentsRepository());
+    const built = await buildApp(new FailingAgentsRepository());
+    app = built.app;
+    failingClient = rpcClient(app, built.secret);
   });
 
   afterAll(async () => {
@@ -423,7 +458,7 @@ describe('MCP com falha inesperada do banco (e2e, R8)', () => {
   });
 
   it('devolve mensagem genérica em pt-BR, sem SQL, segredo ou stack, e registra só o tipo do erro', async () => {
-    const { isError, text } = await rpcClient(app).callTool('list_agents');
+    const { isError, text } = await failingClient.callTool('list_agents');
 
     expect(isError).toBe(true);
     expect(text).toBe('Erro interno inesperado. Tente novamente.');

@@ -33,11 +33,20 @@ import { DrizzleUsersRepository } from './infrastructure/drizzle-users.repositor
 import { ScryptPasswordHasher } from './infrastructure/scrypt-password-hasher.js';
 import { AuthController } from './interface/http/auth.controller.js';
 import { AuthGuard } from './interface/http/auth.guard.js';
+import { API_KEYS_REPOSITORY } from './application/ports/api-keys.repository.js';
+import { API_KEY_TOKENS } from './application/ports/api-key-tokens.js';
+import { AuthenticateApiKeyUseCase } from './application/use-cases/authenticate-api-key.use-case.js';
+import { CreateApiKeyUseCase } from './application/use-cases/create-api-key.use-case.js';
+import { ListApiKeysUseCase } from './application/use-cases/list-api-keys.use-case.js';
+import { RevokeApiKeyUseCase } from './application/use-cases/revoke-api-key.use-case.js';
+import { CryptoApiKeyTokens } from './infrastructure/crypto-api-key-tokens.js';
+import { DrizzleApiKeysRepository } from './infrastructure/drizzle-api-keys.repository.js';
+import { ApiKeysController } from './interface/http/api-keys.controller.js';
 
 @Module({
-  controllers: [AuthController],
+  controllers: [AuthController, ApiKeysController],
   providers: [
-    // Configuração inválida impede a API de subir (nomeia a variável).
+    // Configuracao invalida impede a API de subir (nomeia a variavel).
     { provide: AUTH_CONFIG, useFactory: () => loadAuthConfig(process.env) },
     { provide: AUTH_CLOCK, useValue: (() => Date.now()) as AuthClock },
     {
@@ -52,12 +61,18 @@ import { AuthGuard } from './interface/http/auth.guard.js';
     { provide: ALLOWED_ORIGINS, useFactory: () => parseCorsOrigins(process.env) },
     { provide: USERS_REPOSITORY, useClass: DrizzleUsersRepository },
     { provide: SESSIONS_REPOSITORY, useClass: DrizzleSessionsRepository },
+    { provide: API_KEYS_REPOSITORY, useClass: DrizzleApiKeysRepository },
     { provide: PASSWORD_HASHER, useFactory: () => new ScryptPasswordHasher() },
     { provide: SESSION_TOKENS, useClass: CryptoSessionTokens },
+    { provide: API_KEY_TOKENS, useClass: CryptoApiKeyTokens },
     RegisterUserUseCase,
     LoginUseCase,
     LogoutUseCase,
     AuthenticateSessionUseCase,
+    CreateApiKeyUseCase,
+    ListApiKeysUseCase,
+    RevokeApiKeyUseCase,
+    AuthenticateApiKeyUseCase,
     { provide: SESSION_AUTHENTICATOR, useExisting: AuthenticateSessionUseCase },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_FILTER, useClass: RateLimitedFilter },

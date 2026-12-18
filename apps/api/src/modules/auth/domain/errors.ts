@@ -25,3 +25,10 @@ export class TooManyAttemptsError extends Error {
     this.name = 'TooManyAttemptsError';
   }
 }
+
+export class ApiKeyLimitReachedError extends Error {
+  constructor(limit: number) {
+    super(`Limite de ${limit} chaves de API ativas atingido. Revogue uma chave antes de criar outra.`);
+    this.name = 'ApiKeyLimitReachedError';
+  }
+}
