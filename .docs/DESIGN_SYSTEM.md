@@ -11,30 +11,41 @@ Tokens e componentes compartilhados para a UI do Octopus, com consistência e ac
 - Tailwind CSS v4 (`@theme inline`), tema escuro por padrão (`<html class="dark">`, `color-scheme: dark`).
 - shadcn/ui estilo `new-york` com o pacote `radix-ui`. Os componentes ficam em `apps/app/src/components/ui` e são código do projeto.
 - Ícones: `lucide-react`. Toasts: Sonner (canto inferior esquerdo, para não cobrir os botões dos painéis).
-- Fontes: IBM Plex Sans (texto) e IBM Plex Mono (dado literal), via `@fontsource`.
+- Fontes: Sora (títulos e logotipo), IBM Plex Sans (texto) e IBM Plex Mono (dado literal), via `@fontsource`.
 
 ## Tokens de cor
 
+Paleta "Fundo do mar" (spec 0020; nomes, contraste e regras em `BRAND.md`). O teste `src/theme.spec.ts` confere os valores e o contraste.
+
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `background` | `#0c1117` | fundo da página |
-| `card` / `popover` | `#131a22` | superfícies |
-| `secondary` / `muted` | `#1a232d` | superfícies discretas |
-| `accent` | `#1f2b38` | hover/seleção |
-| `border` | `#263241` | divisores |
-| `input` | `#55657a` | borda de campo (contraste ≥ 3:1) |
-| `foreground` | `#e6edf3` | texto |
-| `muted-foreground` | `#8a9aab` | texto secundário |
-| `primary` / `ring` | `#46d9c0` | ação principal e foco |
+| `background` | `#0a0d16` | fundo da página |
+| `card` / `popover` | `#111522` | superfícies |
+| `secondary` / `muted` | `#181d2d` | superfícies discretas |
+| `accent` | `#20263a` | hover/seleção |
+| `border` | `#272e44` | divisores |
+| `input` | `#5d6687` | borda de campo (contraste ≥ 3:1) |
+| `foreground` | `#e8eaf4` | texto |
+| `muted-foreground` | `#959cb8` | texto secundário |
+| `primary` / `ring` | `#9b8cff` | ação principal e foco |
 | `destructive` | `#f2706a` | erro e remoção |
+| `warning` | `#f0b54a` | aviso (ex.: tool sensível) |
+| `success` | `#4fd18b` | sucesso |
 
-Raio base `0.5rem` (`--radius`). Regra: usar o token, não o hex, e não criar cor nova para a mesma decisão.
+Cada cor de fundo tem o seu `*-foreground`. Raio base `0.5rem` (`--radius`). Regra: usar o token, não o hex nem a paleta crua do Tailwind (`amber-*`, `green-*`…), e não criar cor nova para a mesma decisão.
+
+## Tipografia
+
+`font-sans` (IBM Plex Sans), `font-mono` (IBM Plex Mono) e `font-display` (Sora, 600/700) via `@fontsource`. `font-display` vai nos `h1`/`h2` das páginas e no logotipo; nunca no Markdown do modelo. Escala em `BRAND.md` §6.
 
 ### Tokens do mascote
 
-A Palmeirinha (`features/mascot`) tem paleta própria `--mascot-*` em `index.css` (pele, focinho, narinas, orelha, olho, pupila, bochecha, camisa, gola, emblema, short, tênis, sombra e os ícones de emoção: coração, gota e brilho). É uma decisão de personagem, separada do tema do app: o verde-folha do corpo tem matiz diferente do teal `primary` e não deve ser usado em outros componentes.
+A Palmeirinha (`features/mascot`) tem paleta própria `--mascot-*` em `index.css` (pele, focinho, narinas, orelha, olho, pupila, bochecha, camisa, gola, emblema, short, tênis, sombra e os ícones de emoção: coração, gota e brilho). É uma decisão de personagem, separada do tema do app: o verde-folha do corpo tem matiz diferente do violeta `primary` e do `success` e não deve ser usado em outros componentes.
 
 ## Componentes base
+
+Marca (`apps/app/src/components/brand`): `BrandLogo` (lockup horizontal ou só símbolo, tons `brand`/`mono`, tamanhos `sm`/`md`) sobre `OctopusSymbol` (SVG inline). É o único lugar que desenha o logo; usado no `AppHeader` (todas as páginas com cabeçalho, inclusive a 404) e na tela de login/cadastro. Ativos SVG em `apps/app/public/brand/`.
+
 
 `Button`, `Input`, `Textarea`, `Label`, `RadioGroup`, `Badge`, `Skeleton`, `Alert`, `Sheet`, `AlertDialog`, `Sonner`.
 

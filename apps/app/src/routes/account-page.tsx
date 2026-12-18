@@ -1,6 +1,5 @@
 import { AppHeader } from "@/components/app-header";
 import { ApiKeysPanel } from "@/features/api-keys/components/api-keys-panel";
-import { MascotToggle } from "@/features/mascot/components/mascot-toggle";
 
 /** Conta da pessoa logada (spec 0017): gerenciamento das chaves de API usadas pelo MCP. */
 export function AccountPage() {
@@ -12,9 +11,7 @@ export function AccountPage() {
       >
         Ir para o conteúdo
       </a>
-      <AppHeader>
-        <MascotToggle />
-      </AppHeader>
+      <AppHeader />
 
       <main
         id="conteudo"
@@ -22,7 +19,7 @@ export function AccountPage() {
         className="mx-auto flex w-full max-w-3xl flex-col gap-10 px-4 pt-8 pb-20 outline-none sm:px-6 sm:pt-10 sm:pb-20"
       >
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight text-balance">Minha conta</h1>
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-balance">Minha conta</h1>
           <p className="mt-1 max-w-prose text-muted-foreground">
             Gerencie as credenciais usadas para conectar clientes MCP à plataforma.
           </p>
@@ -30,7 +27,7 @@ export function AccountPage() {
 
         <section className="flex flex-col gap-4">
           <div>
-            <h2 className="text-xl font-semibold tracking-tight">Chaves de API</h2>
+            <h2 className="font-display text-xl font-semibold tracking-tight">Chaves de API</h2>
             <p className="mt-1 max-w-prose text-sm text-muted-foreground">
               Cada chave pertence a esta conta e funciona somente no endpoint MCP. Use uma chave por
               cliente e revogue quando não precisar mais.

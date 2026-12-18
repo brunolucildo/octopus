@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { AgentDetailSheet } from "@/features/agents/components/agent-detail-sheet";
 import { AgentFormSheet, type FormMode } from "@/features/agents/components/agent-form-sheet";
 import { AgentsList } from "@/features/agents/components/agents-list";
-import { MascotToggle } from "@/features/mascot/components/mascot-toggle";
 import { useAgentsQuery } from "@/features/agents/hooks";
 
 type PanelView = "closed" | "detail" | "form";
@@ -48,13 +47,7 @@ export function AgentsPage() {
       >
         Ir para o conteúdo
       </a>
-      <AppHeader>
-        <MascotToggle />
-        <Button onClick={openCreate}>
-          <Plus aria-hidden="true" />
-          Novo agente
-        </Button>
-      </AppHeader>
+      <AppHeader />
 
       <main
         id="conteudo"
@@ -63,14 +56,20 @@ export function AgentsPage() {
       >
         <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
           <div>
-            <h1 className="text-3xl font-semibold tracking-tight text-balance">Agentes</h1>
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-balance">Agentes</h1>
             <p className="mt-1 max-w-prose text-muted-foreground">
               Defina o que cada agente faz, com qual modelo e quando ele dispara.
             </p>
           </div>
-          <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
-            {count === undefined ? "" : count === 1 ? "1 agente" : `${count} agentes`}
-          </p>
+          <div className="flex items-center gap-4">
+            <p aria-live="polite" className="text-sm text-muted-foreground tabular-nums">
+              {count === undefined ? "" : count === 1 ? "1 agente" : `${count} agentes`}
+            </p>
+            <Button onClick={openCreate}>
+              <Plus aria-hidden="true" />
+              Novo agente
+            </Button>
+          </div>
         </div>
 
         <AgentsList

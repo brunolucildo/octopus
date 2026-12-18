@@ -1,4 +1,4 @@
-import { ArrowLeft, SendHorizontal } from "lucide-react";
+import { SendHorizontal } from "lucide-react";
 import {
   useEffect,
   useId,
@@ -8,8 +8,9 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from "react";
+import { AppHeader } from "@/components/app-header";
 import { Markdown } from "@/components/markdown";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { CommandPopup, commandOptionId } from "@/features/chat/components/command-popup";
 import {
@@ -20,7 +21,7 @@ import {
   type ChatCommand,
 } from "@/features/chat/commands";
 import { useChat, type AssistantMessage, type ChatMessage } from "@/features/chat/use-chat";
-import { AGENTS_PATH, Link, navigate } from "@/lib/router";
+import { AGENTS_PATH, navigate } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
 const STATUS_TEXT: Record<"routing" | "responding", string> = {
@@ -96,8 +97,8 @@ function liveStatus(messages: readonly ChatMessage[]): string {
 }
 
 /**
- * Chat com roteamento Jev (spec 0019): sem cabeçalho nem rodapé globais, "Voltar" no topo, conversa rolável e
- * formulário embaixo. Enter envia, Shift+Enter quebra linha; a resposta chega em trechos já aprovados.
+ * Chat com roteamento Jev (spec 0019): cabeçalho comum no topo (como as outras páginas, spec 0020), conversa
+ * rolável e formulário embaixo. Enter envia, Shift+Enter quebra linha; a resposta chega em trechos já aprovados.
  */
 export function ChatPage() {
   const { messages, formError, busy, send, clear, addLocalMessage } = useChat();
@@ -197,12 +198,7 @@ export function ChatPage() {
 
   return (
     <div className="flex h-dvh flex-col">
-      <div className="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 pt-3 sm:px-6">
-        <Link to={AGENTS_PATH} className={buttonVariants({ variant: "ghost", className: "-ml-2 min-h-9" })}>
-          <ArrowLeft aria-hidden="true" />
-          Voltar
-        </Link>
-      </div>
+      <AppHeader />
 
       <main
         id="conteudo"

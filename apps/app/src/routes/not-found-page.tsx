@@ -10,7 +10,7 @@ export function NotFoundPage() {
         tabIndex={-1}
         className="mx-auto w-full max-w-5xl px-4 pt-8 pb-20 outline-none sm:px-6 sm:pt-10"
       >
-        <h1 className="text-3xl font-semibold tracking-tight text-balance">
+        <h1 className="font-display text-3xl font-semibold tracking-tight text-balance">
           Página não encontrada
         </h1>
         <p className="mt-1 max-w-prose text-muted-foreground">

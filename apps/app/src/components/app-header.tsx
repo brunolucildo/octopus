@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
 import { UserMenu } from "@/features/auth/components/user-menu";
+import { MascotToggle } from "@/features/mascot/components/mascot-toggle";
 import { Link, usePathname } from "@/lib/router";
 import { cn } from "@/lib/utils";
+import { BrandLogo } from "@/components/brand/brand-logo";
 
 export const NAV_ITEMS = [
   { to: "/agents", label: "Agentes" },
@@ -10,27 +11,18 @@ export const NAV_ITEMS = [
   { to: "/conta", label: "Conta" },
 ] as const;
 
-/** Cabeçalho comum das páginas: marca, navegação principal e (à direita) as ações da página. */
-export function AppHeader({ children }: { children?: ReactNode }) {
+/**
+ * Cabeçalho comum, idêntico em todas as páginas (spec 0020, R16): marca, navegação principal e, à direita, só as
+ * ações globais (mascote e usuário). Ação de uma página fica no conteúdo dela, nunca aqui.
+ */
+export function AppHeader() {
   const pathname = usePathname();
 
   return (
     <header className="border-b bg-card/60">
       <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
         <div className="flex items-center gap-2.5">
-          <svg viewBox="0 0 32 32" aria-hidden="true" className="size-6">
-            <circle cx="16" cy="16" r="5" className="fill-primary" />
-            <circle
-              cx="16"
-              cy="16"
-              r="10"
-              className="fill-none stroke-primary/50"
-              strokeWidth="2"
-            />
-          </svg>
-          <span translate="no" className="text-base font-semibold tracking-tight">
-            Octopus
-          </span>
+          <BrandLogo />
         </div>
 
         <nav aria-label="Principal" className="order-last w-full sm:order-none sm:w-auto">
@@ -53,7 +45,7 @@ export function AppHeader({ children }: { children?: ReactNode }) {
         </nav>
 
         <div className="flex items-center gap-1 sm:gap-2">
-          {children}
+          <MascotToggle />
           <UserMenu />
         </div>
       </div>

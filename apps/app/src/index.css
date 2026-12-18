@@ -4,32 +4,36 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Tokens do Octopus (dark-first técnico).
- * Base azul-ardósia, um único acento (teal-sinal) e dados literais em mono.
- * Fonte de verdade das decisões: .docs/DESIGN_SYSTEM.md.
+ * Tokens do Octopus: paleta "Fundo do mar" (spec 0020).
+ * Neutros azul-tinta, um acento de ação (violeta bioluminescente) e dados literais em mono.
+ * Fonte de verdade das decisões: .docs/BRAND.md e .docs/DESIGN_SYSTEM.md.
  */
 :root {
   color-scheme: dark;
 
-  --background: #0c1117;
-  --foreground: #e6edf3;
-  --card: #131a22;
-  --card-foreground: #e6edf3;
-  --popover: #131a22;
-  --popover-foreground: #e6edf3;
-  --primary: #46d9c0;
-  --primary-foreground: #06201c;
-  --secondary: #1a232d;
-  --secondary-foreground: #e6edf3;
-  --muted: #1a232d;
-  --muted-foreground: #8a9aab;
-  --accent: #1f2b38;
-  --accent-foreground: #e6edf3;
+  --background: #0a0d16;
+  --foreground: #e8eaf4;
+  --card: #111522;
+  --card-foreground: #e8eaf4;
+  --popover: #111522;
+  --popover-foreground: #e8eaf4;
+  --primary: #9b8cff;
+  --primary-foreground: #140c38;
+  --secondary: #181d2d;
+  --secondary-foreground: #e8eaf4;
+  --muted: #181d2d;
+  --muted-foreground: #959cb8;
+  --accent: #20263a;
+  --accent-foreground: #e8eaf4;
   --destructive: #f2706a;
   --destructive-foreground: #2a0a08;
-  --border: #263241;
-  --input: #55657a;
-  --ring: #46d9c0;
+  --warning: #f0b54a;
+  --warning-foreground: #2b1d04;
+  --success: #4fd18b;
+  --success-foreground: #062413;
+  --border: #272e44;
+  --input: #5d6687;
+  --ring: #9b8cff;
   --radius: 0.5rem;
 
   /* Palmeirinha (spec 0006): verde-folha, de matiz distinto do teal `primary`. */
@@ -57,6 +61,7 @@
 @theme inline {
   --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Code", monospace;
+  --font-display: "Sora", "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -74,6 +79,10 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -115,7 +124,7 @@
 .thermo {
   --thermo-thumb: 1.25rem;
   --thermo-cold: var(--primary);
-  --thermo-hot: #f2a65a;
+  --thermo-hot: var(--warning);
   position: relative;
   display: flex;
   align-items: center;
