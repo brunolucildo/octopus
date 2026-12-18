@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, apiRequest } from "./api-client";
+import { ApiError, apiRequest, apiStream } from "./api-client";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -115,5 +115,46 @@ describe("apiRequest", () => {
     const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(init.body).toBe(form);
     expect(init.headers).not.toHaveProperty("Content-Type");
+  });
+});
+
+describe("apiStream", () => {
+  it("devolve o corpo quando a API abre text/event-stream, pedindo SSE", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("event: x\ndata: {}\n\n", { headers: { "Content-Type": "text/event-stream" } }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const body = await apiStream("/chat", { method: "POST", body: { message: "oi" } });
+
+    expect(body).toBeInstanceOf(ReadableStream);
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(new Headers(init.headers).get("Accept")).toBe("text/event-stream");
+    expect(init.body).toBe(JSON.stringify({ message: "oi" }));
+  });
+
+  it("recusa antes do stream vira ApiError com a mensagem e o Retry-After", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ message: "Muitos runs." }), {
+          status: 429,
+          headers: { "Content-Type": "application/json", "Retry-After": "7" },
+        }),
+      ),
+    );
+
+    const error = await apiStream("/chat", { method: "POST", body: { message: "oi" } }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 429, message: "Muitos runs.", retryAfterSeconds: 7 });
+  });
+
+  it("resposta 200 que não é SSE vira invalid-response", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ ok: true })));
+
+    await expect(apiStream("/chat", { method: "POST", body: {} })).rejects.toMatchObject({
+      kind: "invalid-response",
+    });
   });
 });

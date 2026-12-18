@@ -179,7 +179,7 @@ describe("navegação", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "Página não encontrada" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Ir para Agentes" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Ir para Agentes" })).toHaveAttribute("href", "/agents");
   });
 });
 

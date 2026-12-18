@@ -1,5 +1,5 @@
 import { AppHeader } from "@/components/app-header";
-import { Link } from "@/lib/router";
+import { AGENTS_PATH, Link } from "@/lib/router";
 
 export function NotFoundPage() {
   return (
@@ -17,7 +17,7 @@ export function NotFoundPage() {
           O endereço que você abriu não existe neste app.
         </p>
         <Link
-          to="/"
+          to={AGENTS_PATH}
           className="mt-4 inline-flex min-h-9 items-center rounded-md text-sm font-medium text-primary underline underline-offset-4 focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"
         >
           Ir para Agentes

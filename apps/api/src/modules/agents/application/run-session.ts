@@ -7,6 +7,7 @@ import { RunTrace, type RunOutcome, type TransitionEvent } from '../domain/run-t
 import { RUN_TIMEOUT_MS, type GuardrailEvent, type TokenUsage } from '../domain/run.js';
 import { AgentLoop } from './agent-loop.js';
 import type { AgentTool } from './ports/agent-tool.js';
+import type { ReasoningModel } from './ports/reasoning-model.js';
 import type { ApprovalDecision, ApprovalGate, ApprovalProposal } from './ports/approval-gate.js';
 
 /** Até onde a sessão chegou: pausou esperando o operador, ou terminou com um desfecho. */
@@ -32,6 +33,8 @@ export type RunSessionOptions = {
   /** Eventos dos guardrails de entrada (marcações que não bloquearam) e tokens do juiz de entrada. */
   initialEvents?: readonly GuardrailEvent[];
   initialUsage?: TokenUsage;
+  /** Modelo deste run no lugar do padrão do módulo (só o chat injeta; spec 0019). */
+  model?: ReasoningModel;
   /** Relógio em ms (injetável nos testes). */
   now?: () => number;
   timeoutMs?: number;
@@ -79,7 +82,7 @@ export class RunSession {
     this.armTimer();
 
     const gate: ApprovalGate = { request: (proposal) => this.pause(proposal) };
-    const { loop, agent, runId, memories, tools, requiresApproval, userId, depth } = this.options;
+    const { loop, agent, runId, memories, tools, requiresApproval, userId, depth, model } = this.options;
     void loop
       .run({
         agent,
@@ -91,6 +94,7 @@ export class RunSession {
         tools,
         signal: this.controller.signal,
         ...(requiresApproval ? { approvalGate: gate } : {}),
+        ...(model !== undefined ? { model } : {}),
       })
       .catch((error: unknown) => {
         this.trace.fail('error', describeRunFailure(error));

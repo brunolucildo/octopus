@@ -50,3 +50,13 @@ export interface ReasoningModel {
 export const REASONING_MODEL = Symbol('REASONING_MODEL');
 /** Modelo real (provedor), sem cache: o decorator `CachedReasoningModel` o envolve e responde por `REASONING_MODEL`. */
 export const REASONING_MODEL_ORIGIN = Symbol('REASONING_MODEL_ORIGIN');
+
+/**
+ * Modelo que, além de decidir, entrega cada trecho de texto à medida que o gera (spec 0019). Só os runs do chat
+ * o usam, no lugar do `REASONING_MODEL`; o contrato da decisão é o mesmo (ADR 0020).
+ */
+export interface StreamingReasoningModel {
+  reason(request: ReasoningRequest, onTextPart?: (text: string) => void): Promise<ReasoningDecision>;
+}
+
+export const STREAMING_REASONING_MODEL = Symbol('STREAMING_REASONING_MODEL');
