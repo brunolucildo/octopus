@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 export const NAV_ITEMS = [
   { to: "/", label: "Agentes" },
   { to: "/rag", label: "RAG" },
+  { to: "/conta", label: "Conta" },
 ] as const;
 
 /** Cabeçalho comum das páginas: marca, navegação principal e (à direita) as ações da página. */

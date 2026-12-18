@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { usePathname } from "@/lib/router";
+import { AccountPage } from "@/routes/account-page";
 import { AgentsPage } from "@/routes/agents-page";
 import { NotFoundPage } from "@/routes/not-found-page";
 import { RagPage } from "@/routes/rag-page";
@@ -7,6 +8,7 @@ import { RagPage } from "@/routes/rag-page";
 const TITLES: Readonly<Record<string, string>> = {
   "/": "Agentes",
   "/rag": "Base de conhecimento",
+  "/conta": "Minha conta",
 };
 
 /** Escolhe a página pelo caminho (ADR 0008), atualiza o título e leva o foco ao conteúdo ao navegar. */
@@ -25,5 +27,6 @@ export function App() {
 
   if (pathname === "/") return <AgentsPage />;
   if (pathname === "/rag") return <RagPage />;
+  if (pathname === "/conta") return <AccountPage />;
   return <NotFoundPage />;
 }

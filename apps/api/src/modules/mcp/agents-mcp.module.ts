@@ -1,7 +1,6 @@
 import { Logger, Module, type DynamicModule } from '@nestjs/common';
 import { McpModule } from '@nestjs/mcp';
 import { AgentsModule } from '../agents/agents.module.js';
-import { Public } from '../auth/interface/http/public.decorator.js';
 import { loadMcpConfig } from './domain/mcp-config.js';
 import { AgentsMcpTools } from './interface/mcp/agents-mcp.tools.js';
 
@@ -9,11 +8,11 @@ export const MCP_SERVER_NAME = 'octopus';
 export const MCP_SERVER_VERSION = '1.0.0';
 
 /**
- * Servidor MCP da plataforma (spec 0016, ADR 0018): `list_agents`, `create_agent` e `update_agent` em `POST /mcp`
+ * Servidor MCP da plataforma (spec 0016/0017): `list_agents`, `create_agent` e `update_agent` em `POST /mcp`
  * (Streamable HTTP, sem estado). É opt-in: sem `MCP_ENABLED=true` o módulo fica vazio e o endpoint não existe.
  *
- * O endpoint é **público de propósito** (decisão da spec: sem autenticação nesta fase). `@Public()` é a única exceção
- * à regra "toda rota exige sessão" e vale só com a flag ligada; o `Origin` do guard global segue valendo.
+ * Com MCP ligado, o endpoint exige `Authorization: Bearer <api-key>` de uma conta ativa (spec 0017).
+ * O AuthGuard global aplica essa regra para `/mcp`; a checagem de Origin continua valendo.
  */
 @Module({})
 export class AgentsMcpModule {
@@ -24,7 +23,7 @@ export class AgentsMcpModule {
     if (!loadMcpConfig(env).enabled) return { module: AgentsMcpModule };
 
     AgentsMcpModule.logger.warn(
-      'MCP habilitado (MCP_ENABLED=true): POST /mcp aceita criar e editar agentes SEM autenticação. Use só em ambiente local ou de confiança.',
+      'MCP habilitado (MCP_ENABLED=true): POST /mcp exige Authorization: Bearer <api-key> de uma conta ativa.',
     );
 
     return {
@@ -36,9 +35,8 @@ export class AgentsMcpModule {
           version: MCP_SERVER_VERSION,
           title: 'Octopus',
           instructions:
-            'Gerencia os agentes da plataforma Octopus. Use list_agents para ver os agentes e seus ids, create_agent para criar e update_agent para alterar campos de um agente existente.',
+            'Gerencia os agentes da plataforma Octopus. Use list_agents para ver os agentes e seus ids, create_agent para criar e update_agent para alterar campos de um agente existente. Requer Authorization: Bearer <api-key>.',
           include: [AgentsMcpModule],
-          decorators: [Public()],
         }),
       ],
       providers: [AgentsMcpTools],
