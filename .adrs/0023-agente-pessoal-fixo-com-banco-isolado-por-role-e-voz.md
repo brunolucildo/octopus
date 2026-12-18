@@ -1,0 +1,39 @@
+# 0023 — Agente pessoal fixo em código, banco isolado por role e voz por STT/TTS
+
+- **Status:** aceito
+- **Data:** 2026-12-17
+
+## Contexto
+
+A spec 0022 pede um assistente do próprio operador em `/personal-ai`: conversa por texto (SSE) e por voz, cria e consulta dados no Postgres, aprende com o uso (memória + chunks), pesquisa na web e tem identidade visual própria. Os pontos de maior risco são (1) dar SQL a um LLM no mesmo Postgres que guarda contas, sessões e chaves, (2) a ferramenta `web_fetch` (SSRF) e (3) uma aprovação humana que pode levar minutos, contra um `requestTimeout` de ~120 s. Também não existia infraestrutura de áudio nem parser de SQL no repositório.
+
+## Decisão
+
+1. **Agente fixo em código.** Prompt, ferramentas e limites vivem em `modules/personal-ai/domain/personal-agent.ts`; não há linha na tabela `agents` nem rota que os edite (`GET /agents` não o lista). O turno roda no `AgentLoop`/`RunSession` existentes (exportados pelo `AgentsModule`) com um `Agent` em memória e registry de tools próprio, **sem** `RunExecutor` e **sem** gravar em `agent_runs`. Reaproveita guardrails de entrada e saída, o adaptador AI SDK (`STREAMING_REASONING_MODEL`) e o `RunLimiter` (kind `manual`, uma vaga por usuário).
+2. **"Acesso total" ao banco = schema `personal_ai` + role dedicado.** A migration cria o schema e o role `personal_ai_agent` **sem `LOGIN`/senha** (nada de segredo no repositório), com `ALL` só em `personal_ai`, `CREATE` revogado em `public`, `search_path` fixo e nenhum grant nas tabelas do módulo (`pai_*`, `personal_ai_audit`) nem nas da plataforma (`users`, `sessions`, `api_keys`…). A allowlist de leitura da plataforma é explícita (`PERSONAL_AI_READABLE_TABLES`), vazia por padrão. O agente usa **credencial própria** (`PERSONAL_AI_DATABASE_URL`) num pool separado, nunca a conexão principal e nunca `SET ROLE`. O script `scripts/provision-personal-ai-role.ts` liga o login em dev; em produção a infra roda o mesmo `ALTER ROLE` com a senha do cofre. A permissão do Postgres é a barreira real; o parser é a camada de UX e de aprovação.
+3. **Classificação de SQL por parser do PostgreSQL**, não por regex: statement único, tipo permitido (`CREATE TABLE/INDEX`, `ALTER TABLE`, `INSERT`, `UPDATE`, `DELETE`, `DROP TABLE/INDEX`, `TRUNCATE`), referências a tabelas (qualificadas fora de `personal_ai` negadas) e operações destrutivas (`DROP`, `TRUNCATE`, `ALTER … DROP`, `DELETE`/`UPDATE` sem `WHERE`). `db_query` roda em transação `READ ONLY`, com `statement_timeout` de 10 s, `lock_timeout` de 3 s, 200 linhas e 64 KiB por resposta, e cota de 50 tabelas. Toda instrução é auditada em `personal_ai_audit` (`ok`/`denied`/`error`/`rejected`), parâmetros truncados em 200 caracteres.
+4. **Aprovação destrutiva por retomada, não por espera.** A ferramenta registra a aprovação (`pai_approvals`, 10 min) e devolve "aguardando"; o turno termina, o stream emite `approval_required` e `done` com `awaiting_approval` e **fecha**, devolvendo a vaga. `POST /personal-ai/approvals/:id/approve|reject` decide de forma atômica (`409` na segunda tentativa, `404` para outro usuário, expirada vira `rejected` na auditoria), reserva a vaga **antes** de decidir (um `429` deixa a aprovação pendente), executa o SQL aprovado e retoma o turno com uma mensagem de sistema, **no formato do turno de origem** (SSE para texto, JSON com áudio para voz).
+5. **Áudio por endpoint separado, resposta JSON única.** `POST /personal-ai/chat/audio` (multipart em memória, como o RAG) valida tamanho (≤ 10 MiB, `413`) e assinatura do arquivo (`415`), transcreve (STT atrás do port `SpeechToText`; sem fala ou > 120 s → `422`), roda o mesmo turno do texto e sintetiza (TTS atrás de `TextToSpeech`, MP3 em base64, até 4 000 caracteres; acima disso ou em falha, `audio: null` com aviso). Orçamento total de 100 s (`504`, vaga devolvida). O áudio nunca é gravado; só a transcrição é persistida. Adaptadores OpenAI, com a chave só no servidor.
+6. **Aprendizado: Postgres é a verdade, Pinecone é índice reconstruível.** Memórias (`pai_memories`) e chunks (`pai_chunks`) por usuário; vetores no namespace `personal-ai` do índice existente, com filtro por `userId` em toda consulta, por um port próprio (`PersonalVectorStore`) — o `VectorStore` do RAG não muda (só o plano de dados do `PineconeVectorStore` ficou `protected`). `POST /personal-ai/knowledge/reindex` reconstrói a partir do Postgres. Extração de memórias em segundo plano após o turno, deduplicada por hash, com filtro de segredos.
+7. **`web_fetch` à prova de SSRF:** só `http(s)`, DNS resolvido e faixas privadas/loopback/link-local/metadata bloqueadas em cada redirect (máx. 3), conexão ao IP já validado (contra DNS rebinding), 10 s, 1 MiB, só tipos de texto; o resultado entra no contexto delimitado como **dado não confiável**. `web_search` reaproveita o Tavily do catálogo.
+8. **Consentimento e retenção:** aviso no primeiro uso (`pai_consents`, `POST /personal-ai/consent`) de que texto e áudio vão à OpenAI; apagamento manual (conversas, memórias, conhecimento), sem expiração automática.
+9. **Parser de SQL:** `libpg-query` (o parser real do PostgreSQL compilado para WASM, `parseSync` após `loadModule`) em `apps/api`; escolhida por ser o parser oficial do Postgres e ter binding WASM sem compilação nativa. Funciona em Bun e Node (testes do classificador e e2e com Postgres real).
+10. **Tela com identidade própria:** `features/personal-ai` com CSS escopado em `.pai` (paleta "papel e tinta", títulos serifados, tema por `prefers-color-scheme`), sem `AppHeader`, sem `BRAND.md` e sem os tokens da plataforma; o `Markdown` compartilhado herda a paleta por redefinição das variáveis dentro de `.pai`.
+
+## Alternativas consideradas
+
+| Alternativa | Prós | Contras | Por que não |
+| --- | --- | --- | --- |
+| Registrar o agente na tabela `agents` e usar `RunExecutor` | Zero código novo no loop | Aparece em `/agents` e nas runs, editável pela UI; sem controle de SQL | Contraria R1 |
+| `SET ROLE` sobre a conexão principal | Sem segundo pool nem credencial | O agente poderia trocar de role (escape); segredo implícito | Credencial própria é mais forte (R5) |
+| SQL livre com o usuário da API | "Acesso total" literal | Um prompt injection destrói contas e sessões | Risco inaceitável |
+| Classificar SQL por regex | Sem dependência | Burlável (comentários, CTE, múltiplos statements) | O parser decide; o role é a barreira |
+| Manter a conexão HTTP aberta esperando a aprovação | Fluxo "linear" | `requestTimeout` ~120 s vs. 10 min; vaga ocupada | Fecha e retoma por requisição |
+| Streaming de áudio / Realtime API | Menor latência | Fora do escopo; complexidade de full-duplex | JSON único na v1 |
+| Pinecone como fonte de verdade | Menos tabelas | Pinecone Local é em memória; perde tudo ao reiniciar | Postgres é a verdade |
+
+## Consequências
+
+- Positivas: o agente não aparece nas telas de agentes; o dano máximo do SQL fica no schema `personal_ai`; toda operação é auditável; o turno nunca prende a conexão em espera humana; o aprendizado sobrevive a um reinício do Pinecone.
+- Negativas: provisionamento manual do `LOGIN` do role por ambiente; o turno de áudio é "tudo ou nada" (sem parciais); `RunLimiter`/aprovações/orçamento de áudio são em memória e por instância da API (várias instâncias não compartilham a vaga; a aprovação, porém, é persistida no Postgres); o turno de áudio abortado por orçamento termina em segundo plano (até 60 s) e é gravado.
+- Impacto: `AgentsModule` passa a exportar `AgentLoop` e `RUN_LIMITS`; `RagModule` exporta `EMBEDDING_PROVIDER` e `RAG_CONFIG`; `PineconeVectorStore.data` virou `protected`; migrations aditivas (`pai_*`, `personal_ai_audit`, schema e role), reversíveis por `DROP` manual; variáveis `PERSONAL_AI_*` validadas na subida (valor inválido impede a API de subir); `@types/pg` e `libpg-query` entram em `apps/api`.

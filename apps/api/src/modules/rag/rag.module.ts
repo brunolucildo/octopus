@@ -49,6 +49,7 @@ import { RagController } from './interface/http/rag.controller.js';
     DeleteSourceUseCase,
     SearchKnowledgeUseCase,
   ],
-  exports: [SearchKnowledgeUseCase, KNOWLEDGE_CACHE_SCOPE],
+  // O agente pessoal (spec 0022) reaproveita embeddings e configuração do Pinecone, com port e namespace próprios.
+  exports: [SearchKnowledgeUseCase, KNOWLEDGE_CACHE_SCOPE, EMBEDDING_PROVIDER, RAG_CONFIG],
 })
 export class RagModule {}

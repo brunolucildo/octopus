@@ -4,6 +4,7 @@ import { AccountPage } from "@/routes/account-page";
 import { AgentsPage } from "@/routes/agents-page";
 import { ChatPage } from "@/routes/chat-page";
 import { NotFoundPage } from "@/routes/not-found-page";
+import { PersonalAiPage } from "@/routes/personal-ai-page";
 import { RagPage } from "@/routes/rag-page";
 import { VisualizationPage } from "@/routes/visualization-page";
 
@@ -14,6 +15,9 @@ const TITLES: Readonly<Record<string, string>> = {
   "/visualization": "Visualização 3D",
   "/conta": "Minha conta",
 };
+
+/** O Personal AI é um produto à parte (spec 0022, R17): título sem a marca da plataforma. */
+const PERSONAL_AI_PATH = "/personal-ai";
 
 /**
  * Escolhe a página pelo caminho (ADR 0009), atualiza o título e leva o foco ao conteúdo ao navegar. `/` não é
@@ -29,7 +33,10 @@ export function App() {
 
   useEffect(() => {
     if (pathname === "/") return;
-    document.title = `${TITLES[pathname] ?? "Página não encontrada"} · Octopus`;
+    document.title =
+      pathname === PERSONAL_AI_PATH
+        ? "Personal AI"
+        : `${TITLES[pathname] ?? "Página não encontrada"} · Octopus`;
     if (firstRender.current) {
       firstRender.current = false;
       return;
@@ -46,5 +53,6 @@ export function App() {
   if (pathname === "/rag") return <RagPage />;
   if (pathname === "/visualization") return <VisualizationPage />;
   if (pathname === "/conta") return <AccountPage />;
+  if (pathname === PERSONAL_AI_PATH) return <PersonalAiPage />;
   return <NotFoundPage />;
 }

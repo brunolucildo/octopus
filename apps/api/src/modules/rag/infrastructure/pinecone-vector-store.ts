@@ -152,7 +152,7 @@ export class PineconeVectorStore implements VectorStore {
   }
 
   /** Chamada ao plano de dados do índice; se o Pinecone caiu ou foi recriado, esquece o host em cache. */
-  private async data(method: Method, path: string, body?: unknown): Promise<unknown> {
+  protected async data(method: Method, path: string, body?: unknown): Promise<unknown> {
     const host = await this.resolveHost();
     try {
       return await this.send(method, `${host}${path}`, body);

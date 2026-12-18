@@ -25,6 +25,11 @@ Modo de aprovação (spec 0013): `agent.run.approval.requested`, `.approved`, `.
 - `rag.search.executed`: `origin` (`api` ou `tool`), `results`, `durationMs`.
 - Nenhum leva conteúdo, nome da fonte, nome do arquivo ou pergunta.
 
+### 1.3.1 Logs do agente pessoal (spec 0022)
+
+- Logger `PersonalTurnService`, `PersonalDbService`, `PersonalChatService` e `MemoryService`, sempre objeto estruturado: `personal_ai.turn` (`mode` `text`|`audio`, `status`, `internal`, `durationMs`), `personal_ai.tool` (`tool` `db_query`|`db_execute`, `userId`, `outcome`, `durationMs`), `personal_ai.sql.denied` (`userId`, `mode`), `personal_ai.stt` (`durationMs`, `seconds`), `personal_ai.tts` (`durationMs`, `chars`, ou `outcome: failed`) e `personal_ai.memory.learned` (`outcome` `ok`|`failed`, `count`).
+- **Nunca** levam texto de conversa, áudio, transcrição, SQL com valores, linhas lidas, memórias, URLs nem segredos. O SQL e os parâmetros (truncados em 200) ficam só em `personal_ai_audit`, no Postgres.
+
 ### 1.4 Logs do cache (spec 0012)
 
 - Logger `Cache` (e `CacheRedis` para a conexão), sempre objeto estruturado: `cache.hit` (`namespace`, `layer` `l1`|`l2`, `durationMs`), `cache.miss` (`namespace`, `durationMs`), `cache.skipped` (`namespace`, `reason: too_large`), `cache.degraded` (`layer`, `op`, `reason` `timeout`|`error`|`circuit_open`, `errorName`; `circuit_open` sai uma vez por abertura), `cache.invalidated` / `cache.invalidate_failed` (`namespace`) e `cache.purged` (`removed`).

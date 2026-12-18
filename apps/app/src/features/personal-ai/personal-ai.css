@@ -1,0 +1,568 @@
+/*
+ * Personal AI (spec 0022, R17): identidade própria, escopada em `.pai`. Paleta "papel e tinta" (claro) e
+ * "tinta e brasa" (escuro, por prefers-color-scheme); tipografia serifada nos títulos. Nada aqui usa os tokens do
+ * design system do Octopus. As variáveis `--background`… são redefinidas só dentro de `.pai` para o `Markdown`
+ * compartilhado herdar esta paleta.
+ * Contrastes (AA): texto 14,5:1 · discreto 5,3:1 · acento 5,4:1 · texto sobre acento 6,1:1 (claro); escuro ≥ 7:1.
+ */
+.pai {
+  --pai-bg: #f6f1e7;
+  --pai-surface: #fffaf0;
+  --pai-sunken: #ece4d3;
+  --pai-ink: #1d1a16;
+  --pai-muted: #6b6256;
+  --pai-line: #d7ccb6;
+  --pai-accent: #a2461f;
+  --pai-on-accent: #ffffff;
+  --pai-danger: #a3231c;
+  --pai-ring: #1d1a16;
+  --pai-serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+  --pai-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
+  /* Herança para o Markdown compartilhado. */
+  --background: var(--pai-bg);
+  --foreground: var(--pai-ink);
+  --primary: var(--pai-accent);
+  --muted: var(--pai-sunken);
+  --muted-foreground: var(--pai-muted);
+  --border: var(--pai-line);
+
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: var(--pai-bg);
+  color: var(--pai-ink);
+  font-family: var(--pai-sans);
+  font-size: 1rem;
+  line-height: 1.55;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  .pai {
+    --pai-bg: #14110e;
+    --pai-surface: #1d1914;
+    --pai-sunken: #0e0c0a;
+    --pai-ink: #efe8da;
+    --pai-muted: #a79c8b;
+    --pai-line: #3a3329;
+    --pai-accent: #e39a5f;
+    --pai-on-accent: #1a1209;
+    --pai-danger: #ff8d85;
+    --pai-ring: #efe8da;
+  }
+}
+
+.pai *,
+.pai *::before,
+.pai *::after {
+  box-sizing: border-box;
+}
+
+.pai :focus-visible {
+  outline: 3px solid var(--pai-ring);
+  outline-offset: 2px;
+}
+
+.pai-display,
+.pai-brand {
+  font-family: var(--pai-serif);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pai-brand {
+  margin: 0;
+  margin-right: auto;
+  font-size: 1.35rem;
+}
+.pai-brand span {
+  color: var(--pai-accent);
+  font-style: italic;
+}
+
+.pai-top {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--pai-line);
+}
+
+.pai-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.pai-side {
+  width: 17rem;
+  flex: none;
+  overflow-y: auto;
+  padding: 1rem;
+  border-right: 1px solid var(--pai-line);
+  background: var(--pai-sunken);
+}
+
+.pai-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 1rem 1rem;
+  outline: none;
+}
+
+.pai-panel {
+  width: 22rem;
+  flex: none;
+  overflow-y: auto;
+  padding: 1rem;
+  border-left: 1px solid var(--pai-line);
+  background: var(--pai-surface);
+}
+
+.pai-log-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.25rem 0;
+}
+
+.pai-log {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 0;
+  list-style: none;
+}
+
+.pai-msg {
+  max-width: 85%;
+  padding: 0.7rem 0.95rem;
+  border: 1px solid var(--pai-line);
+  border-radius: 1rem;
+  background: var(--pai-surface);
+}
+.pai-msg-user {
+  align-self: flex-end;
+  border-color: transparent;
+  background: var(--pai-accent);
+  color: var(--pai-on-accent);
+}
+.pai-msg-agent {
+  align-self: flex-start;
+}
+.pai-msg-who {
+  display: block;
+  margin-bottom: 0.15rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  opacity: 0.8;
+}
+.pai-msg-text {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pai-md {
+  overflow-wrap: anywhere;
+}
+.pai-msg-user .pai-muted {
+  color: inherit;
+}
+
+.pai-audio {
+  display: block;
+  width: 100%;
+  max-width: 22rem;
+  margin-top: 0.5rem;
+}
+
+.pai-empty {
+  max-width: 38rem;
+  margin: 3rem auto 1rem;
+  text-align: center;
+}
+.pai-empty h2 {
+  margin: 0 0 0.5rem;
+  font-size: 2rem;
+}
+.pai-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pai-status {
+  max-width: 46rem;
+  min-height: 1.5rem;
+  margin: 0.5rem auto 0;
+  color: var(--pai-muted);
+  font-size: 0.875rem;
+  font-style: italic;
+}
+
+.pai-composer {
+  width: 100%;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+.pai-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+.pai-field {
+  flex: 1;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--pai-muted);
+  border-radius: 0.75rem;
+  background: var(--pai-surface);
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+
+.pai-recording {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0.8rem;
+  border: 1px solid var(--pai-accent);
+  border-radius: 0.75rem;
+  background: var(--pai-surface);
+}
+.pai-rec-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  background: var(--pai-danger);
+  animation: pai-pulse 1.2s ease-in-out infinite;
+}
+.pai-rec-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.pai-meter {
+  flex: 1;
+  min-width: 5rem;
+  height: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--pai-sunken);
+}
+.pai-meter span {
+  display: block;
+  height: 100%;
+  background: var(--pai-accent);
+  transform-origin: left;
+  transition: transform 80ms linear;
+}
+
+.pai-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 2.5rem;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--pai-muted);
+  border-radius: 0.75rem;
+  background: transparent;
+  color: var(--pai-ink);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.pai-btn:hover:not(:disabled) {
+  background: var(--pai-sunken);
+}
+.pai-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.pai-btn[aria-pressed="true"] {
+  background: var(--pai-sunken);
+  border-color: var(--pai-accent);
+}
+.pai-btn-primary {
+  border-color: var(--pai-accent);
+  background: var(--pai-accent);
+  color: var(--pai-on-accent);
+}
+.pai-btn-primary:hover:not(:disabled) {
+  background: var(--pai-accent);
+  filter: brightness(1.08);
+}
+.pai-btn-danger {
+  border-color: var(--pai-danger);
+  background: var(--pai-danger);
+  color: var(--pai-on-accent);
+}
+.pai-btn-danger:hover:not(:disabled) {
+  background: var(--pai-danger);
+  filter: brightness(1.08);
+}
+.pai-icon-btn {
+  min-width: 2.75rem;
+  padding: 0.45rem;
+}
+.pai-ghost {
+  border-color: transparent;
+}
+.pai-wide {
+  width: 100%;
+}
+
+.pai-chip {
+  width: 100%;
+  padding: 0.65rem 0.9rem;
+  border: 1px solid var(--pai-line);
+  border-radius: 0.75rem;
+  background: var(--pai-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pai-chip:hover {
+  border-color: var(--pai-accent);
+}
+
+.pai-link,
+.pai-link-btn {
+  color: var(--pai-accent);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pai-link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.pai-muted {
+  color: var(--pai-muted);
+}
+.pai-small {
+  font-size: 0.8125rem;
+}
+.pai-note {
+  margin: 0.5rem 0 0;
+  color: var(--pai-muted);
+  font-size: 0.875rem;
+}
+.pai-error {
+  margin: 0.5rem 0;
+  color: var(--pai-danger);
+  font-size: 0.9rem;
+}
+.pai-center {
+  margin: auto;
+  text-align: center;
+}
+.pai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.pai-h3 {
+  margin: 1.25rem 0 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--pai-muted);
+}
+.pai-tag {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid var(--pai-line);
+  border-radius: 999px;
+  color: var(--pai-muted);
+  font-size: 0.75rem;
+}
+
+.pai-approval {
+  max-width: 46rem;
+  margin: 0 auto 0.75rem;
+  padding: 0.9rem 1rem;
+  border: 2px solid var(--pai-danger);
+  border-radius: 1rem;
+  background: var(--pai-surface);
+}
+.pai-approval-title {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin: 0 0 0.4rem;
+  color: var(--pai-danger);
+  font-size: 1rem;
+}
+.pai-code {
+  margin: 0.5rem 0 0;
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  border-radius: 0.5rem;
+  background: var(--pai-sunken);
+  font-family: ui-monospace, "Cascadia Code", Menlo, monospace;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pai-conv-list,
+.pai-mem-list {
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.pai-conv {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+.pai-conv-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pai-conv-open:hover,
+.pai-conv-open[aria-current="true"] {
+  border-color: var(--pai-line);
+  background: var(--pai-surface);
+}
+.pai-conv-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pai-nav {
+  display: flex;
+  flex-direction: column;
+}
+.pai-mem {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--pai-line);
+}
+.pai-mem-text {
+  margin: 0.25rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.pai-skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.pai-skeleton {
+  display: block;
+  height: 2.25rem;
+  border-radius: 0.6rem;
+  background: var(--pai-line);
+  animation: pai-pulse 1.4s ease-in-out infinite;
+}
+
+.pai-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(20 17 14 / 0.6);
+}
+.pai-dialog {
+  max-width: 32rem;
+  padding: 1.5rem;
+  border: 1px solid var(--pai-line);
+  border-radius: 1.25rem;
+  background: var(--pai-surface);
+}
+.pai-dialog h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.5rem;
+}
+
+.pai-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.pai-only-narrow {
+  display: none;
+}
+
+@keyframes pai-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 52rem) {
+  .pai-only-narrow {
+    display: inline-flex;
+  }
+  .pai-side {
+    position: absolute;
+    top: 3.6rem;
+    bottom: 0;
+    left: 0;
+    z-index: 5;
+    display: none;
+  }
+  .pai-side.pai-open {
+    display: block;
+  }
+  .pai-panel {
+    position: absolute;
+    top: 3.6rem;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    width: min(22rem, 100%);
+  }
+  .pai-msg {
+    max-width: 95%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pai *,
+  .pai *::before,
+  .pai *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

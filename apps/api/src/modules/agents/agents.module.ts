@@ -168,6 +168,9 @@ import { ToolsController } from './interface/http/tools.controller.js';
     RunLimiter,
     GuardrailService,
     STREAMING_REASONING_MODEL,
+    // O agente pessoal (spec 0022) roda sobre o mesmo loop e limites, sem o `RunExecutor` nem `agent_runs`.
+    AgentLoop,
+    RUN_LIMITS,
   ],
 })
 export class AgentsModule {}
