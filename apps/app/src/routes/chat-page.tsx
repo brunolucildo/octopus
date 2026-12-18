@@ -1,10 +1,26 @@
 import { ArrowLeft, SendHorizontal } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react";
 import { Markdown } from "@/components/markdown";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { CommandPopup, commandOptionId } from "@/features/chat/components/command-popup";
+import {
+  commandToken,
+  filterCommands,
+  helpText,
+  parseLocalCommand,
+  type ChatCommand,
+} from "@/features/chat/commands";
 import { useChat, type AssistantMessage, type ChatMessage } from "@/features/chat/use-chat";
-import { AGENTS_PATH, Link } from "@/lib/router";
+import { AGENTS_PATH, Link, navigate } from "@/lib/router";
 import { cn } from "@/lib/utils";
 
 const STATUS_TEXT: Record<"routing" | "responding", string> = {
@@ -41,6 +57,18 @@ function AssistantBubble({ message }: { message: AssistantMessage }) {
 
 function MessageItem({ message }: { message: ChatMessage }) {
   if (message.role === "assistant") return <AssistantBubble message={message} />;
+  if (message.role === "system") {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="text-xs font-medium text-muted-foreground">
+          <span translate="no">Octopus</span>
+        </p>
+        <p className="rounded-lg border border-dashed bg-card px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap wrap-anywhere">
+          {message.text}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col items-end gap-1.5">
       <p className="text-xs font-medium text-muted-foreground">Você</p>
@@ -53,7 +81,14 @@ function MessageItem({ message }: { message: ChatMessage }) {
 
 /** Texto do status global (região `aria-live`): o que o assistente está fazendo agora. */
 function liveStatus(messages: readonly ChatMessage[]): string {
-  const last = messages.at(-1);
+  // Mensagens locais (`/ajuda`) não são resposta do assistente: o status segue a última resposta real.
+  let last: ChatMessage | undefined;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.role === "assistant") {
+      last = messages[index];
+      break;
+    }
+  }
   if (last?.role !== "assistant") return "";
   if (last.status === "routing" || last.status === "responding") return STATUS_TEXT[last.status];
   if (last.status === "error") return `Erro: ${last.error ?? "a resposta falhou."}`;
@@ -65,8 +100,13 @@ function liveStatus(messages: readonly ChatMessage[]): string {
  * formulário embaixo. Enter envia, Shift+Enter quebra linha; a resposta chega em trechos já aprovados.
  */
 export function ChatPage() {
-  const { messages, formError, busy, send } = useChat();
+  const { messages, formError, busy, send, clear, addLocalMessage } = useChat();
   const [draft, setDraft] = useState("");
+  const [focused, setFocused] = useState(false);
+  const [dismissedFor, setDismissedFor] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const listboxId = useId();
   const listRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
   const errorId = useId();
@@ -76,16 +116,81 @@ export function ChatPage() {
     if (list !== null) list.scrollTop = list.scrollHeight;
   }, [messages]);
 
-  const canSend = draft.trim() !== "" && !busy;
+  const localCommand = parseLocalCommand(draft);
+  // Comando local não usa o chat: pode rodar mesmo durante uma resposta (R11).
+  const canSend = draft.trim() !== "" && (localCommand !== null || !busy);
+
+  const token = commandToken(draft);
+  const matches = token === null ? [] : filterCommands(token);
+  const popupOpen = token !== null && focused && dismissedFor !== draft;
+  const hasOptions = popupOpen && matches.length > 0;
+  const active = hasOptions ? matches[Math.min(activeIndex, matches.length - 1)] : undefined;
+
+  function runCommand(command: ChatCommand) {
+    setDraft("");
+    switch (command.action) {
+      case "clear":
+        clear();
+        break;
+      case "agents":
+        navigate(AGENTS_PATH);
+        break;
+      case "help":
+        addLocalMessage(helpText());
+        break;
+    }
+  }
+
+  function complete(command: ChatCommand) {
+    setDraft(`/${command.name} `);
+    setActiveIndex(0);
+    inputRef.current?.focus();
+  }
+
+  function handleChange(event: ChangeEvent<HTMLTextAreaElement>) {
+    setDraft(event.target.value);
+    setActiveIndex(0);
+  }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canSend) return;
+    if (localCommand !== null) {
+      runCommand(localCommand);
+      return;
+    }
     void send(draft.trim(), () => setDraft(""));
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+    if (event.nativeEvent.isComposing) return;
+    if (popupOpen) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setDismissedFor(draft);
+        return;
+      }
+      if (hasOptions) {
+        const last = matches.length - 1;
+        const current = Math.min(activeIndex, last);
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          setActiveIndex(current === last ? 0 : current + 1);
+          return;
+        }
+        if (event.key === "ArrowUp") {
+          event.preventDefault();
+          setActiveIndex(current === 0 ? last : current - 1);
+          return;
+        }
+        if ((event.key === "Enter" || event.key === "Tab") && !event.shiftKey) {
+          event.preventDefault();
+          if (active !== undefined) complete(active);
+          return;
+        }
+      }
+    }
+    if (event.key !== "Enter" || event.shiftKey) return;
     event.preventDefault();
     event.currentTarget.form?.requestSubmit();
   }
@@ -139,12 +244,31 @@ export function ChatPage() {
           <label htmlFor={inputId} className="sr-only">
             Mensagem
           </label>
-          <div className="flex items-end gap-2">
+          <p aria-live="polite" className="sr-only">
+            {popupOpen
+              ? matches.length === 0
+                ? "Nenhum comando encontrado."
+                : `${matches.length} ${matches.length === 1 ? "comando disponível" : "comandos disponíveis"}`
+              : ""}
+          </p>
+          <div className="relative flex items-end gap-2">
+            {popupOpen ? (
+              <CommandPopup id={listboxId} commands={matches} activeIndex={activeIndex} onSelect={complete} />
+            ) : null}
             <Textarea
+              ref={inputRef}
               id={inputId}
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={handleChange}
               onKeyDown={handleKeyDown}
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
+              role="combobox"
+              aria-haspopup="listbox"
+              aria-autocomplete="list"
+              aria-expanded={popupOpen}
+              aria-controls={hasOptions ? listboxId : undefined}
+              aria-activedescendant={active !== undefined ? commandOptionId(listboxId, active.name) : undefined}
               placeholder="Escreva sua mensagem…"
               rows={1}
               maxLength={10_000}
